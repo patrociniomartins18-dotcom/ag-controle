@@ -75,7 +75,7 @@ create policy membros_dono_remove on public.membros
   for delete to authenticated using (public.eh_dono() and user_id <> auth.uid());
 
 -- ---------- 5) Dados do negócio ----------
--- Uma linha por registro. colecao: produtos | pedidos | caixa | kits | estoque_dia | meta_vendas | meta
+-- Uma linha por registro. colecao: produtos | pedidos | caixa | kits | estoque_dia | rotas_dia | meta_vendas | meta
 create table if not exists public.registros (
   colecao       text        not null,
   id            text        not null,

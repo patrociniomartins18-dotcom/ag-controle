@@ -924,7 +924,10 @@
 <h3 class="text-body-lg font-body-lg font-semibold text-on-surface flex items-center gap-2"><span class="material-symbols-outlined text-solar-gold">account_balance</span>Onde está o dinheiro</h3>
 <p class="text-label-sm text-on-surface-variant mt-0.5" id="cx-contas-sub">Saldo de cada conta no período selecionado. Toque numa conta para ver só os lançamentos dela.</p>
 </div>
-<button type="button" class="btn-outline btn-sm shrink-0" id="btn-gerenciar-contas"><span class="material-symbols-outlined text-[16px]">tune</span>Gerenciar contas</button>
+<div class="flex gap-2 shrink-0 flex-wrap">
+<button type="button" class="btn-primary btn-sm" id="btn-transferir"><span class="material-symbols-outlined text-[16px]">swap_horiz</span>Transferir entre contas</button>
+<button type="button" class="btn-outline btn-sm" id="btn-gerenciar-contas"><span class="material-symbols-outlined text-[16px]">tune</span>Gerenciar contas</button>
+</div>
 </div>
 <div class="cx-contas" id="cx-contas"></div>
 </div>
@@ -970,7 +973,7 @@
 <h3 class="text-body-lg font-body-lg font-semibold text-on-surface">Movimentações <span class="badge-count" id="caixa-count">0</span></h3>
 <div class="flex flex-wrap gap-3">
 <select class="filter-select" id="filtro-caixa-conta"><option value="">Todas as contas</option></select>
-<select class="filter-select" id="filtro-caixa-tipo"><option value="">Todos os tipos</option><option value="entrada">Entrada</option><option value="saida">Saída</option></select>
+<select class="filter-select" id="filtro-caixa-tipo"><option value="">Todos os tipos</option><option value="entrada">Entrada</option><option value="saida">Saída</option><option value="transferencia">Transferência</option></select>
 </div>
 </div>
 <div class="px-6 py-3 border-b border-white/[0.06] text-label-sm text-on-surface-variant hidden" id="caixa-filtro-resumo"></div>
@@ -1602,6 +1605,33 @@
 <button class="icon-btn" id="btn-close-modal-conta-destino"><span class="material-symbols-outlined">close</span></button>
 </div>
 <div class="cx-escolha" id="conta-destino-lista"></div>
+</div>
+</div>
+
+<!-- ============ MODAL: TRANSFERÊNCIA ENTRE CONTAS ============ -->
+<div class="modal-overlay hidden" id="modal-transferencia">
+<div class="relative rounded-xl p-6 sm:p-7 max-w-lg w-full shadow-level-2 my-8 overflow-hidden">
+<div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-solar-gold/80 to-transparent"></div>
+<div class="flex justify-between items-start gap-3 mb-2">
+<div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-solar-gold/15 border border-solar-gold/30 flex items-center justify-center text-solar-amber shrink-0"><span class="material-symbols-outlined text-[19px]">swap_horiz</span></div><h3 class="text-headline-md font-headline-md font-bold text-on-background" id="transf-titulo">Transferir entre contas</h3></div>
+<button class="icon-btn" id="btn-close-modal-transferencia"><span class="material-symbols-outlined">close</span></button>
+</div>
+<p class="text-label-sm text-on-surface-variant mb-4">Ex.: depositar o dinheiro em espécie no Nubank. Tira de uma conta e coloca na outra — não conta como entrada nem saída do caixa.</p>
+<form id="form-transferencia">
+<input type="hidden" id="transf-id">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+<div><label class="form-label">Data</label><input class="form-input" type="date" id="transf-data" required></div>
+<div><label class="form-label">Valor (R$)</label><input class="form-input" type="number" id="transf-valor" min="0.01" step="0.01" required></div>
+<div><label class="form-label">Saiu de *</label><select class="form-input" id="transf-origem" required></select></div>
+<div><label class="form-label">Foi para *</label><select class="form-input" id="transf-destino" required></select></div>
+<div class="sm:col-span-2"><label class="form-label">Observação</label><input class="form-input" type="text" id="transf-descricao" maxlength="120" placeholder="Ex: Depósito do dinheiro das entregas"></div>
+</div>
+<p class="text-label-sm mt-3 hidden" id="transf-aviso" style="color:#fbbf24;"></p>
+<div class="flex gap-3 flex-wrap mt-5">
+<button type="submit" class="btn-primary" id="transf-submit"><span class="material-symbols-outlined text-[18px]">swap_horiz</span>Transferir</button>
+<button type="button" class="btn-outline" id="btn-cancel-transferencia">Cancelar</button>
+</div>
+</form>
 </div>
 </div>
 
@@ -4276,7 +4306,14 @@
   function contasAtivas(){ return contasCaixa().filter(function(c){ return !c.arquivada; }); }
   function contaPorId(id){ return contasCaixa().find(function(c){ return c.id === id; }) || null; }
   function nomeConta(id){ var c = contaPorId(id); return c ? c.nome : (id || 'Sem conta'); }
+  function contaBadgeSimples(id){
+    var k = contaPorId(id);
+    return '<span class="cx-badge" style="--c:' + (k ? k.cor : '#64748b') + ';"><i></i>' + escapeHtml(k ? k.nome : (id || '?')) + '</span>';
+  }
   function contaBadgeHtml(l){
+    if (l.tipo === 'transferencia'){
+      return '<span class="flex flex-wrap items-center gap-1">' + contaBadgeSimples(l.contaOrigem) + '<span class="material-symbols-outlined text-[15px] text-on-surface-variant">arrow_forward</span>' + contaBadgeSimples(l.contaDestino) + '</span>';
+    }
     if (!l.conta){
       return l.tipo === 'entrada'
         ? '<span class="cx-badge vazio" onclick="AGV.editCaixa(' + l.id + ')" title="Toque para escolher a conta"><span class="material-symbols-outlined text-[15px]">help</span>Definir conta</span>'
@@ -4344,10 +4381,16 @@
   }
   function renderCaixaContas(periodo){
     var tot = {}, sem = { e: 0, s: 0, n: 0 }, contaF = document.getElementById('filtro-caixa-conta').value;
+    function totDe(id){ return tot[id] || (tot[id] = { e: 0, s: 0, n: 0, ti: 0, to: 0 }); }
     state.caixa.forEach(function(l){
       if (!periodo.test(l.data)) return;
       var v = Number(l.valor) || 0, t;
-      if (l.conta) t = tot[l.conta] || (tot[l.conta] = { e: 0, s: 0, n: 0 });
+      if (l.tipo === 'transferencia'){
+        if (l.contaOrigem){ t = totDe(l.contaOrigem); t.to += v; t.n++; }
+        if (l.contaDestino){ t = totDe(l.contaDestino); t.ti += v; t.n++; }
+        return;
+      }
+      if (l.conta) t = totDe(l.conta);
       else if (l.tipo === 'entrada') t = sem;
       else return;
       t.n++;
@@ -4355,12 +4398,13 @@
     });
     var geral = 0;
     var html = contasCaixa().filter(function(c){ return !c.arquivada || tot[c.id]; }).map(function(c){
-      var t = tot[c.id] || { e: 0, s: 0, n: 0 }, saldo = t.e - t.s;
+      var t = tot[c.id] || { e: 0, s: 0, n: 0, ti: 0, to: 0 }, saldo = t.e - t.s + t.ti - t.to;
       geral += saldo;
+      var transf = (t.ti || t.to) ? ' · <span title="Transferências">⇄ ' + (t.ti ? '<span class="e">+' + fmtMoney(t.ti) + '</span>' : '') + (t.ti && t.to ? ' ' : '') + (t.to ? '<span class="s">−' + fmtMoney(t.to) + '</span>' : '') + '</span>' : '';
       return '<button type="button" class="cx-conta' + (contaF === c.id ? ' on' : '') + '" style="--c:' + c.cor + ';" onclick="AGV.filtrarPorConta(\'' + escapeHtml(c.id) + '\')">' +
         '<span class="cx-conta-nome"><span class="material-symbols-outlined">' + (c.icone || 'account_balance') + '</span>' + escapeHtml(c.nome) + '</span>' +
         '<span class="cx-conta-saldo' + (saldo < 0 ? ' neg' : '') + '">' + fmtMoney(saldo) + '</span>' +
-        '<span class="cx-conta-det">' + (t.n ? '<span class="e">+' + fmtMoney(t.e) + '</span>' + (t.s ? ' · <span class="s">−' + fmtMoney(t.s) + '</span>' : '') + ' · ' + t.n + (t.n === 1 ? ' lançamento' : ' lançamentos') : 'Sem movimento no período') + '</span>' +
+        '<span class="cx-conta-det">' + (t.n ? (t.e ? '<span class="e">+' + fmtMoney(t.e) + '</span>' : '') + (t.s ? (t.e ? ' · ' : '') + '<span class="s">−' + fmtMoney(t.s) + '</span>' : '') + ((t.e || t.s) ? transf : transf.replace(/^ · /, '')) + ' · ' + t.n + (t.n === 1 ? ' lançamento' : ' lançamentos') : 'Sem movimento no período') + '</span>' +
       '</button>';
     }).join('');
     if (sem.n){
@@ -4378,7 +4422,9 @@
   function salvarContas(lista){ state.meta.contasCaixa = lista; persistAll(); renderAll(); renderGerirContas(); }
   function renderGerirContas(){
     var usos = {};
-    state.caixa.forEach(function(l){ if (l.conta) usos[l.conta] = (usos[l.conta] || 0) + 1; });
+    state.caixa.forEach(function(l){
+      [l.conta, l.contaOrigem, l.contaDestino].forEach(function(id){ if (id) usos[id] = (usos[id] || 0) + 1; });
+    });
     document.getElementById('contas-lista').innerHTML = contasCaixa().map(function(c){
       var n = usos[c.id] || 0;
       return '<div class="cx-gerir' + (c.arquivada ? ' arq' : '') + '" style="--c:' + c.cor + ';">' +
@@ -4437,6 +4483,85 @@
   document.getElementById('conta-nova-nome').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); criarConta(); } });
   document.getElementById('filtro-caixa-conta').addEventListener('change', renderCaixa);
 
+  /* transferência entre contas */
+  function saldoContaTotal(id, ignorarId){
+    var s = 0;
+    state.caixa.forEach(function(l){
+      if (l.id === ignorarId) return;
+      var v = Number(l.valor) || 0;
+      if (l.tipo === 'transferencia'){ if (l.contaDestino === id) s += v; if (l.contaOrigem === id) s -= v; }
+      else if (l.conta === id) s += l.tipo === 'entrada' ? v : -v;
+    });
+    return s;
+  }
+  function opcoesContasTransf(sel){
+    var lista = contasAtivas().slice();
+    if (sel && !lista.some(function(c){ return c.id === sel; })) lista.push(contaPorId(sel) || { id: sel, nome: sel });
+    return '<option value="">Selecione...</option>' + lista.map(function(c){ return '<option value="' + escapeHtml(c.id) + '"' + (c.id === sel ? ' selected' : '') + '>' + escapeHtml(c.nome) + '</option>'; }).join('');
+  }
+  function avisoTransf(){
+    var o = document.getElementById('transf-origem').value, d = document.getElementById('transf-destino').value;
+    var v = Number(document.getElementById('transf-valor').value) || 0, av = document.getElementById('transf-aviso');
+    var idAtual = Number(document.getElementById('transf-id').value) || null, msg = '';
+    if (o && d && o === d) msg = 'Escolha contas diferentes em "Saiu de" e "Foi para".';
+    else if (o){
+      var saldo = saldoContaTotal(o, idAtual);
+      msg = 'Saldo atual de ' + nomeConta(o) + ' no sistema: ' + fmtMoney(saldo) + (v > saldo ? ' — a transferência deixa a conta negativa (confira se faltou lançar alguma entrada).' : '.');
+    }
+    av.textContent = msg;
+    av.classList.toggle('hidden', !msg);
+  }
+  function abrirTransferencia(l){
+    var origemPadrao = '';
+    var contaF = document.getElementById('filtro-caixa-conta').value;
+    if (!l && contaF && contaF !== SEM_CONTA) origemPadrao = contaF;
+    document.getElementById('transf-id').value = l ? l.id : '';
+    document.getElementById('transf-data').value = l ? l.data : todayISO();
+    document.getElementById('transf-valor').value = l ? l.valor : '';
+    document.getElementById('transf-origem').innerHTML = opcoesContasTransf(l ? l.contaOrigem : origemPadrao);
+    document.getElementById('transf-destino').innerHTML = opcoesContasTransf(l ? l.contaDestino : '');
+    document.getElementById('transf-descricao').value = l ? (l.descricao || '') : '';
+    document.getElementById('transf-titulo').textContent = l ? 'Editar transferência' : 'Transferir entre contas';
+    avisoTransf();
+    openModal('modal-transferencia');
+  }
+  ['transf-origem', 'transf-destino', 'transf-valor'].forEach(function(id){
+    document.getElementById(id).addEventListener(id === 'transf-valor' ? 'input' : 'change', avisoTransf);
+  });
+  document.getElementById('btn-transferir').addEventListener('click', function(){ abrirTransferencia(null); });
+  function fecharTransferencia(){ closeModal('modal-transferencia'); }
+  document.getElementById('btn-close-modal-transferencia').addEventListener('click', fecharTransferencia);
+  document.getElementById('btn-cancel-transferencia').addEventListener('click', fecharTransferencia);
+  document.getElementById('modal-transferencia').addEventListener('click', function(e){ if (e.target === this) fecharTransferencia(); });
+  document.getElementById('form-transferencia').addEventListener('submit', function(e){
+    e.preventDefault();
+    var id = Number(document.getElementById('transf-id').value) || null;
+    var dados = {
+      data: document.getElementById('transf-data').value,
+      tipo: 'transferencia',
+      categoria: 'Transferência',
+      contaOrigem: document.getElementById('transf-origem').value,
+      contaDestino: document.getElementById('transf-destino').value,
+      valor: Math.round((Number(document.getElementById('transf-valor').value) || 0) * 100) / 100,
+      descricao: document.getElementById('transf-descricao').value.trim()
+    };
+    if (!dados.contaOrigem || !dados.contaDestino){ toast('Escolha de qual conta saiu e para qual foi.'); return; }
+    if (dados.contaOrigem === dados.contaDestino){ toast('Escolha contas diferentes.'); return; }
+    if (!(dados.valor > 0)){ toast('Informe o valor da transferência.'); return; }
+    if (id){
+      var l = state.caixa.find(function(x){ return x.id === id; });
+      if (l){ Object.keys(l).forEach(function(k){ if (k !== 'id') delete l[k]; }); Object.assign(l, dados); }
+      toast('Transferência atualizada.');
+    } else {
+      dados.id = nextId(state.caixa);
+      state.caixa.push(dados);
+      toast(fmtMoney(dados.valor) + ' transferido de "' + nomeConta(dados.contaOrigem) + '" para "' + nomeConta(dados.contaDestino) + '".');
+    }
+    persistAll();
+    fecharTransferencia();
+    renderAll();
+  });
+
   document.getElementById('form-caixa').addEventListener('submit', function(e){
     e.preventDefault();
     var id = document.getElementById('caixa-id').value;
@@ -4481,6 +4606,7 @@
   function editCaixa(id){
     var c = state.caixa.find(function(x){ return x.id === id; });
     if (!c) return;
+    if (c.tipo === 'transferencia'){ abrirTransferencia(c); return; }
     document.getElementById('caixa-id').value = c.id;
     document.getElementById('caixa-data').value = c.data;
     document.getElementById('caixa-tipo').value = c.tipo;
@@ -4580,7 +4706,7 @@
       var e = 0, s = 0;
       state.caixa.forEach(function(c){
         if (c.data !== d) return;
-        if (c.tipo === 'entrada') e += Number(c.valor) || 0; else s += Number(c.valor) || 0;
+        if (c.tipo === 'entrada') e += Number(c.valor) || 0; else if (c.tipo === 'saida') s += Number(c.valor) || 0;
       });
       labels.push(d.slice(8,10) + '/' + d.slice(5,7));
       entradas.push(e);
@@ -4699,7 +4825,7 @@
     var totalEntradas = 0, totalSaidas = 0;
     state.caixa.forEach(function(c){
       if (!periodo.test(c.data)) return;
-      if (c.tipo === 'entrada') totalEntradas += Number(c.valor)||0; else totalSaidas += Number(c.valor)||0;
+      if (c.tipo === 'entrada') totalEntradas += Number(c.valor)||0; else if (c.tipo === 'saida') totalSaidas += Number(c.valor)||0;
     });
     var saldo = totalEntradas - totalSaidas;
 
@@ -4727,7 +4853,7 @@
       if (!periodo.test(c.data)) return false;
       if (tipo && c.tipo !== tipo) return false;
       if (contaF === SEM_CONTA){ if (c.conta || c.tipo !== 'entrada') return false; }
-      else if (contaF && c.conta !== contaF) return false;
+      else if (contaF && c.conta !== contaF && c.contaOrigem !== contaF && c.contaDestino !== contaF) return false;
       return true;
     }).slice().sort(function(a,b){ return (b.data||'').localeCompare(a.data||'') || b.id - a.id; });
 
@@ -4735,7 +4861,11 @@
     var resumoF = document.getElementById('caixa-filtro-resumo');
     if (contaF){
       var fe = 0, fs = 0;
-      list.forEach(function(c){ if (c.tipo === 'entrada') fe += Number(c.valor) || 0; else fs += Number(c.valor) || 0; });
+      list.forEach(function(c){
+        var v = Number(c.valor) || 0;
+        if (c.tipo === 'transferencia'){ if (c.contaDestino === contaF) fe += v; if (c.contaOrigem === contaF) fs += v; }
+        else if (c.tipo === 'entrada') fe += v; else fs += v;
+      });
       resumoF.innerHTML = '<b class="text-on-surface">' + escapeHtml(contaF === SEM_CONTA ? 'Entradas sem conta' : nomeConta(contaF)) + '</b> em ' + escapeHtml(periodo.label) + ': ' + list.length + (list.length === 1 ? ' lançamento' : ' lançamentos') +
         ' · <span class="money-pos">+' + fmtMoney(fe) + '</span>' + (fs ? ' · <span class="money-neg">−' + fmtMoney(fs) + '</span>' : '') + ' · saldo <b class="text-on-surface">' + fmtMoney(fe - fs) + '</b>' +
         (contaF === SEM_CONTA ? ' — toque em "Definir conta" em cada uma.' : '') +
@@ -4748,6 +4878,21 @@
       return;
     }
     tbody.innerHTML = list.map(function(c, i){
+      if (c.tipo === 'transferencia'){
+        var sinal = contaF === c.contaDestino ? '+ ' : (contaF === c.contaOrigem ? '- ' : '⇄ ');
+        return '<tr class="tr-hover ' + (i % 2 ? 'bg-surface' : '') + ' transition-colors">' +
+          '<td class="py-3 px-4 whitespace-nowrap status-accent" style="--accent:#3b82f6;">' + (c.data ? c.data.split('-').reverse().join('/') : '') + '</td>' +
+          '<td class="py-3 px-4"><span class="status-pill blue"><span class="dot"></span>Transferência</span></td>' +
+          '<td class="py-3 px-4">Transferência</td>' +
+          '<td class="py-3 px-4">' + contaBadgeHtml(c) + '</td>' +
+          '<td class="py-3 px-4">' + escapeHtml(c.descricao || '') + '</td>' +
+          '<td class="py-3 px-4 text-right font-semibold" style="color:#93c5fd;">' + sinal + fmtMoney(c.valor) + '</td>' +
+          '<td class="py-3 px-4"><div class="flex gap-1 justify-center">' +
+            '<button class="icon-btn" title="Editar" onclick="AGV.editCaixa(' + c.id + ')"><span class="material-symbols-outlined text-[18px]">edit</span></button>' +
+            '<button class="icon-btn danger" title="Excluir" onclick="AGV.deleteCaixa(' + c.id + ')"><span class="material-symbols-outlined text-[18px]">delete</span></button>' +
+          '</div></td>' +
+        '</tr>';
+      }
       return '<tr class="tr-hover ' + (i % 2 ? 'bg-surface' : '') + ' transition-colors">' +
         '<td class="py-3 px-4 whitespace-nowrap status-accent" style="--accent:' + (c.tipo === 'entrada' ? '#10b981' : '#ef4444') + ';">' + (c.data ? c.data.split('-').reverse().join('/') : '') + '</td>' +
         '<td class="py-3 px-4">' + (c.tipo === 'entrada' ? '<span class="status-pill green"><span class="dot"></span>Entrada</span>' : '<span class="status-pill red"><span class="dot"></span>Saída</span>') + '</td>' +
@@ -5727,7 +5872,7 @@
     state.caixa.forEach(function(c){
       if (monthKey(c.data) !== mesAtualKey) return;
       if (c.tipo === 'entrada') entradasCaixa += Number(c.valor) || 0;
-      else saidasCaixa += Number(c.valor) || 0;
+      else if (c.tipo === 'saida') saidasCaixa += Number(c.valor) || 0;
     });
     var saldoCaixa = entradasCaixa - saidasCaixa;
 

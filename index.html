@@ -340,6 +340,32 @@
   .rotas-end { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
   .rotas-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
   .rotas-vazio-lista { padding: 18px 10px; text-align: center; font-size: 12px; color: #94a3b8; }
+  /* Contas do caixa (para onde foi o dinheiro) */
+  .cx-contas { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
+  .cx-conta { --c: #94a3b8; position: relative; text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 12px 14px 12px 16px; border-radius: 12px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); cursor: pointer; transition: all .15s; overflow: hidden; }
+  .cx-conta::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
+  .cx-conta:hover { background: rgba(255,255,255,0.06); transform: translateY(-1px); }
+  .cx-conta.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 18px -6px var(--c); background: rgba(255,255,255,0.06); }
+  .cx-conta-nome { display: flex; align-items: center; gap: 6px; font: 700 12.5px 'Hanken Grotesk', sans-serif; color: #e2e8f0; }
+  .cx-conta-nome .material-symbols-outlined { font-size: 17px; color: var(--c); }
+  .cx-conta-saldo { font: 800 19px 'Hanken Grotesk', sans-serif; color: #f8fafc; letter-spacing: -.01em; }
+  .cx-conta-saldo.neg { color: #f87171; }
+  .cx-conta-det { font-size: 10.5px; color: #94a3b8; }
+  .cx-conta-det .e { color: #34d399; } .cx-conta-det .s { color: #f87171; }
+  .cx-conta.sem { --c: #64748b; border-style: dashed; }
+  .cx-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: #e2e8f0; white-space: nowrap; }
+  .cx-badge i { width: 8px; height: 8px; border-radius: 9999px; background: var(--c); flex: none; }
+  .cx-badge.vazio { color: #fbbf24; font-weight: 600; cursor: pointer; }
+  .cx-escolha { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+  .cx-escolha button { --c: #94a3b8; display: flex; align-items: center; gap: 10px; padding: 13px 14px; border-radius: 12px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); color: #f1f5f9; font: 700 13.5px 'Hanken Grotesk', sans-serif; text-align: left; cursor: pointer; transition: all .15s; }
+  .cx-escolha button .material-symbols-outlined { color: var(--c); font-size: 22px; }
+  .cx-escolha button:hover { border-color: var(--c); background: rgba(255,255,255,0.07); }
+  .cx-escolha button.sug { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
+  .cx-escolha button small { display: block; font: 600 10px 'Hanken Grotesk', sans-serif; color: var(--c); text-transform: uppercase; letter-spacing: .06em; }
+  .cx-gerir { --c: #94a3b8; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-left: 4px solid var(--c); }
+  .cx-gerir.arq { opacity: .5; }
+  .cx-gerir input { flex: 1; min-width: 0; }
+
   /* Montar rotas (arrastar vendas entre rotas) */
   .mr-board { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; align-items: start; }
   .mr-col { --c: #94a3b8; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.08); border-top: 3px solid var(--c); min-width: 0; }
@@ -892,6 +918,16 @@
 <p class="text-label-sm text-on-surface-variant sm:ml-auto" id="caixa-mes-resumo"></p>
 </div>
 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-stack-lg" id="caixa-cards"></div>
+<div class="bg-white/[0.02] backdrop-blur-md rounded-2xl border border-white/[0.08] p-5 mb-stack-lg">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+<div>
+<h3 class="text-body-lg font-body-lg font-semibold text-on-surface flex items-center gap-2"><span class="material-symbols-outlined text-solar-gold">account_balance</span>Onde está o dinheiro</h3>
+<p class="text-label-sm text-on-surface-variant mt-0.5" id="cx-contas-sub">Saldo de cada conta no período selecionado. Toque numa conta para ver só os lançamentos dela.</p>
+</div>
+<button type="button" class="btn-outline btn-sm shrink-0" id="btn-gerenciar-contas"><span class="material-symbols-outlined text-[16px]">tune</span>Gerenciar contas</button>
+</div>
+<div class="cx-contas" id="cx-contas"></div>
+</div>
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-stack-lg">
 <div class="lg:col-span-8 rounded-2xl shadow-level-1 p-6">
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -933,15 +969,17 @@
 <div class="p-6 border-b border-white/[0.06] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
 <h3 class="text-body-lg font-body-lg font-semibold text-on-surface">Movimentações <span class="badge-count" id="caixa-count">0</span></h3>
 <div class="flex flex-wrap gap-3">
+<select class="filter-select" id="filtro-caixa-conta"><option value="">Todas as contas</option></select>
 <select class="filter-select" id="filtro-caixa-tipo"><option value="">Todos os tipos</option><option value="entrada">Entrada</option><option value="saida">Saída</option></select>
 </div>
 </div>
+<div class="px-6 py-3 border-b border-white/[0.06] text-label-sm text-on-surface-variant hidden" id="caixa-filtro-resumo"></div>
 <div class="overflow-x-auto">
 <table class="w-full text-left border-collapse min-w-[640px]">
 <thead>
 <tr class="bg-white/[0.02] border-b border-white/[0.06] font-label-caps text-[10px] text-on-surface-variant uppercase tracking-wider">
 <th class="py-3 px-4 font-bold">Data</th><th class="py-3 px-4 font-bold">Tipo</th><th class="py-3 px-4 font-bold">Categoria</th>
-<th class="py-3 px-4 font-bold">Descrição</th><th class="py-3 px-4 font-bold text-right">Valor</th><th class="py-3 px-4 font-bold text-center">Ações</th>
+<th class="py-3 px-4 font-bold">Conta</th><th class="py-3 px-4 font-bold">Descrição</th><th class="py-3 px-4 font-bold text-right">Valor</th><th class="py-3 px-4 font-bold text-center">Ações</th>
 </tr>
 </thead>
 <tbody class="text-body-sm divide-y divide-white/[0.04]" id="caixa-tbody"></tbody>
@@ -1544,6 +1582,7 @@
 </div>
 <div><label class="form-label">Categoria</label><select class="form-input" id="caixa-categoria" required></select></div>
 <div><label class="form-label">Valor (R$)</label><input class="form-input" type="number" id="caixa-valor" min="0" step="0.01" required></div>
+<div class="sm:col-span-2"><label class="form-label" id="caixa-conta-label">Para onde foi o dinheiro? *</label><select class="form-input" id="caixa-conta"></select></div>
 <div class="sm:col-span-2"><label class="form-label">Descrição</label><input class="form-input" type="text" id="caixa-descricao" placeholder="Ex: Compra de mercadoria fornecedor X"></div>
 </div>
 <div class="flex gap-3 flex-wrap mt-5">
@@ -1551,6 +1590,35 @@
 <button type="button" class="btn-outline" id="btn-cancel-caixa">Cancelar</button>
 </div>
 </form>
+</div>
+</div>
+
+<!-- ============ MODAL: ESCOLHER CONTA (recebimento) ============ -->
+<div class="modal-overlay hidden" id="modal-conta-destino">
+<div class="relative rounded-xl p-6 sm:p-7 max-w-lg w-full shadow-level-2 my-8 overflow-hidden">
+<div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-solar-gold/80 to-transparent"></div>
+<div class="flex justify-between items-start gap-3 mb-4">
+<div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-solar-gold/15 border border-solar-gold/30 flex items-center justify-center text-solar-amber shrink-0"><span class="material-symbols-outlined text-[19px]">account_balance</span></div><div><h3 class="text-headline-md font-headline-md font-bold text-on-background">Para onde foi o dinheiro?</h3><p class="text-label-sm text-on-surface-variant" id="conta-destino-sub"></p></div></div>
+<button class="icon-btn" id="btn-close-modal-conta-destino"><span class="material-symbols-outlined">close</span></button>
+</div>
+<div class="cx-escolha" id="conta-destino-lista"></div>
+</div>
+</div>
+
+<!-- ============ MODAL: GERENCIAR CONTAS ============ -->
+<div class="modal-overlay hidden" id="modal-contas">
+<div class="relative rounded-xl p-6 sm:p-7 max-w-lg w-full shadow-level-2 my-8 overflow-hidden">
+<div class="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-solar-gold/80 to-transparent"></div>
+<div class="flex justify-between items-start gap-3 mb-2">
+<div class="flex items-center gap-3"><div class="w-9 h-9 rounded-xl bg-solar-gold/15 border border-solar-gold/30 flex items-center justify-center text-solar-amber shrink-0"><span class="material-symbols-outlined text-[19px]">tune</span></div><h3 class="text-headline-md font-headline-md font-bold text-on-background">Contas do caixa</h3></div>
+<button class="icon-btn" id="btn-close-modal-contas"><span class="material-symbols-outlined">close</span></button>
+</div>
+<p class="text-label-sm text-on-surface-variant mb-4">Renomeie, crie ou arquive contas. Conta arquivada some da lista de escolha, mas os lançamentos antigos continuam nela.</p>
+<div class="flex flex-col gap-2 mb-4" id="contas-lista"></div>
+<div class="flex gap-2">
+<input type="text" class="form-input flex-1" id="conta-nova-nome" maxlength="40" placeholder="Nome da nova conta (ex.: Caixa da loja)">
+<button type="button" class="btn-primary shrink-0" id="btn-conta-nova"><span class="material-symbols-outlined text-[18px]">add</span>Criar</button>
+</div>
 </div>
 </div>
 
@@ -1843,7 +1911,7 @@
     }
   })();
 
-  function criarLancamentosCaixaVenda(p, dataRecebimento){
+  function criarLancamentosCaixaVenda(p, dataRecebimento, conta){
     var c = calcPedido(p);
     var frete = Number(p.frete) || 0;
     var gastos = Number(p.gastos) || 0;
@@ -1856,7 +1924,9 @@
     if (gastos > 0){
       state.caixa.push({ id: nextId(state.caixa), data: dataLancamento, tipo:'saida', categoria:'Despesas Fixas', descricao: 'Gastos extras - Venda ' + descBase, valor: gastos, pedidoId: p.id });
     }
-    state.caixa.push({ id: nextId(state.caixa), data: dataLancamento, tipo:'entrada', categoria:'Venda', descricao: 'Valor da venda + frete - Venda ' + descBase, valor: c.valorTotal + frete, pedidoId: p.id });
+    var entrada = { id: nextId(state.caixa), data: dataLancamento, tipo:'entrada', categoria:'Venda', descricao: 'Valor da venda + frete - Venda ' + descBase, valor: c.valorTotal + frete, pedidoId: p.id };
+    if (conta) entrada.conta = conta;
+    state.caixa.push(entrada);
   }
 
   (function migrateCaixaSchema(){
@@ -3998,13 +4068,16 @@
     if (SYNC.ativo && papelAtual() === 'funcionario'){ toast('Só o dono pode lançar recebimentos no caixa.'); return; }
     var p = state.pedidos.find(function(x){ return x.id === id; });
     if (!p || p.recebido) return;
-    var c = calcPedido(p);
-    criarLancamentosCaixaVenda(p, todayISO());
-    p.recebido = true;
-    p.status = 'ENTREGA FEITA';
-    persistAll();
-    renderAll();
-    toast('Recebimento lançado: entrada do valor da venda + frete, saída do custo. Lucro desta venda (sem frete): ' + fmtMoney(c.lucro) + '.');
+    var c = calcPedido(p), total = c.valorTotal + (Number(p.frete) || 0);
+    escolherConta('#VD-' + p.id + ' · ' + p.cliente + ' · ' + fmtMoney(total) + (p.formaPagamento ? ' · ' + p.formaPagamento : ''), sugestaoConta(p), function(conta){
+      if (p.recebido) return;
+      criarLancamentosCaixaVenda(p, todayISO(), conta);
+      p.recebido = true;
+      p.status = 'ENTREGA FEITA';
+      persistAll();
+      renderAll();
+      toast('Recebimento de ' + fmtMoney(total) + ' lançado em "' + nomeConta(conta) + '" (e a saída do custo). Lucro desta venda (sem frete): ' + fmtMoney(c.lucro) + '.');
+    });
   }
 
   var STATUSES_PADRAO = ['ENTREGA FEITA','ENTREGA DO DIA','PEDIDO OK','RETIRADA','AGUARDANDO PAGAMENTO','CANCELADO'];
@@ -4184,12 +4257,190 @@
     sel.innerHTML = CATEGORIAS[tipo].map(function(c){ return '<option value="' + c + '">' + c + '</option>'; }).join('');
     if (CATEGORIAS[tipo].indexOf(cur) !== -1) sel.value = cur;
   }
-  document.getElementById('caixa-tipo').addEventListener('change', fillCaixaCategorias);
+  document.getElementById('caixa-tipo').addEventListener('change', function(){ fillCaixaCategorias(); fillCaixaContas(); });
   fillCaixaCategorias();
+
+  /* ---------------- CONTAS DO CAIXA (para onde foi o dinheiro) ---------------- */
+  var CONTAS_PADRAO = [
+    { id: 'nubank-pj-paula', nome: 'Nubank PJ — Paula',   cor: '#a855f7', icone: 'account_balance' },
+    { id: 'nubank-paula',    nome: 'Nubank — Paula',      cor: '#d8b4fe', icone: 'account_balance' },
+    { id: 'nubank-gabriel',  nome: 'Nubank — Gabriel',    cor: '#818cf8', icone: 'account_balance' },
+    { id: 'especie',         nome: 'Dinheiro em espécie', cor: '#10b981', icone: 'payments' },
+    { id: 'conta-joacillo',  nome: 'Conta Joacillo',      cor: '#3b82f6', icone: 'account_balance' },
+    { id: 'top-plast',       nome: 'Top Plast',           cor: '#f97316', icone: 'storefront' },
+    { id: 'conta-dirce',     nome: 'Conta Dirce',         cor: '#ec4899', icone: 'account_balance' }
+  ];
+  var CORES_CONTA_EXTRA = ['#14b8a6', '#eab308', '#06b6d4', '#ef4444', '#84cc16', '#f43f5e', '#64748b'];
+  var SEM_CONTA = '__sem__';
+  function contasCaixa(){ return (Array.isArray(state.meta.contasCaixa) && state.meta.contasCaixa.length) ? state.meta.contasCaixa : CONTAS_PADRAO; }
+  function contasAtivas(){ return contasCaixa().filter(function(c){ return !c.arquivada; }); }
+  function contaPorId(id){ return contasCaixa().find(function(c){ return c.id === id; }) || null; }
+  function nomeConta(id){ var c = contaPorId(id); return c ? c.nome : (id || 'Sem conta'); }
+  function contaBadgeHtml(l){
+    if (!l.conta){
+      return l.tipo === 'entrada'
+        ? '<span class="cx-badge vazio" onclick="AGV.editCaixa(' + l.id + ')" title="Toque para escolher a conta"><span class="material-symbols-outlined text-[15px]">help</span>Definir conta</span>'
+        : '<span class="text-on-surface-variant">&mdash;</span>';
+    }
+    var k = contaPorId(l.conta);
+    return '<span class="cx-badge" style="--c:' + (k ? k.cor : '#64748b') + ';"><i></i>' + escapeHtml(k ? k.nome : l.conta) + '</span>';
+  }
+  function fillCaixaContas(){
+    var tipo = document.getElementById('caixa-tipo').value, sel = document.getElementById('caixa-conta'), cur = sel.value;
+    var lista = contasAtivas().slice();
+    if (cur && !lista.some(function(c){ return c.id === cur; })) lista.push(contaPorId(cur) || { id: cur, nome: cur });
+    sel.innerHTML = '<option value="">' + (tipo === 'entrada' ? 'Selecione a conta...' : '— Não informar —') + '</option>' +
+      lista.map(function(c){ return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.nome) + (c.arquivada ? ' (arquivada)' : '') + '</option>'; }).join('');
+    sel.value = cur;
+    sel.required = tipo === 'entrada';
+    document.getElementById('caixa-conta-label').textContent = tipo === 'entrada' ? 'Para onde foi o dinheiro? *' : 'Saiu de qual conta? (opcional)';
+  }
+  function sugestaoConta(p){
+    var esp = contaPorId('especie');
+    if (p && /dinheiro|esp[eé]cie/i.test(p.formaPagamento || '') && esp && !esp.arquivada) return 'especie';
+    var ult = null;
+    try { ult = localStorage.getItem('agv_ultima_conta'); } catch(e){}
+    var k = ult && contaPorId(ult);
+    if (p && ult === 'especie') return '';
+    return k && !k.arquivada ? ult : '';
+  }
+  var contaDestinoCb = null;
+  function escolherConta(sub, sugestao, cb){
+    contaDestinoCb = cb;
+    document.getElementById('conta-destino-sub').textContent = sub;
+    document.getElementById('conta-destino-lista').innerHTML = contasAtivas().map(function(c){
+      return '<button type="button" data-conta="' + escapeHtml(c.id) + '"' + (c.id === sugestao ? ' class="sug"' : '') + ' style="--c:' + c.cor + ';"><span class="material-symbols-outlined">' + (c.icone || 'account_balance') + '</span><span>' + (c.id === sugestao ? '<small>Sugestão</small>' : '') + escapeHtml(c.nome) + '</span></button>';
+    }).join('');
+    openModal('modal-conta-destino');
+  }
+  function fecharContaDestino(){ contaDestinoCb = null; closeModal('modal-conta-destino'); }
+  document.getElementById('conta-destino-lista').addEventListener('click', function(e){
+    var b = e.target.closest('button[data-conta]');
+    if (!b) return;
+    var cb = contaDestinoCb;
+    fecharContaDestino();
+    try { localStorage.setItem('agv_ultima_conta', b.dataset.conta); } catch(err){}
+    if (cb) cb(b.dataset.conta);
+  });
+  document.getElementById('btn-close-modal-conta-destino').addEventListener('click', fecharContaDestino);
+  document.getElementById('modal-conta-destino').addEventListener('click', function(e){ if (e.target === this) fecharContaDestino(); });
+
+  function fillFiltroContas(){
+    var sel = document.getElementById('filtro-caixa-conta'), cur = sel.value;
+    sel.innerHTML = '<option value="">Todas as contas</option>' +
+      contasCaixa().map(function(c){ return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.nome) + (c.arquivada ? ' (arquivada)' : '') + '</option>'; }).join('') +
+      '<option value="' + SEM_CONTA + '">Entradas sem conta</option>';
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = '';
+  }
+  function filtrarPorConta(id){
+    var sel = document.getElementById('filtro-caixa-conta');
+    sel.value = sel.value === id ? '' : id;
+    renderCaixa();
+    if (sel.value){
+      var alvo = document.getElementById('caixa-tbody').closest('.rounded-2xl');
+      if (alvo) alvo.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+  function renderCaixaContas(periodo){
+    var tot = {}, sem = { e: 0, s: 0, n: 0 }, contaF = document.getElementById('filtro-caixa-conta').value;
+    state.caixa.forEach(function(l){
+      if (!periodo.test(l.data)) return;
+      var v = Number(l.valor) || 0, t;
+      if (l.conta) t = tot[l.conta] || (tot[l.conta] = { e: 0, s: 0, n: 0 });
+      else if (l.tipo === 'entrada') t = sem;
+      else return;
+      t.n++;
+      if (l.tipo === 'entrada') t.e += v; else t.s += v;
+    });
+    var geral = 0;
+    var html = contasCaixa().filter(function(c){ return !c.arquivada || tot[c.id]; }).map(function(c){
+      var t = tot[c.id] || { e: 0, s: 0, n: 0 }, saldo = t.e - t.s;
+      geral += saldo;
+      return '<button type="button" class="cx-conta' + (contaF === c.id ? ' on' : '') + '" style="--c:' + c.cor + ';" onclick="AGV.filtrarPorConta(\'' + escapeHtml(c.id) + '\')">' +
+        '<span class="cx-conta-nome"><span class="material-symbols-outlined">' + (c.icone || 'account_balance') + '</span>' + escapeHtml(c.nome) + '</span>' +
+        '<span class="cx-conta-saldo' + (saldo < 0 ? ' neg' : '') + '">' + fmtMoney(saldo) + '</span>' +
+        '<span class="cx-conta-det">' + (t.n ? '<span class="e">+' + fmtMoney(t.e) + '</span>' + (t.s ? ' · <span class="s">−' + fmtMoney(t.s) + '</span>' : '') + ' · ' + t.n + (t.n === 1 ? ' lançamento' : ' lançamentos') : 'Sem movimento no período') + '</span>' +
+      '</button>';
+    }).join('');
+    if (sem.n){
+      html += '<button type="button" class="cx-conta sem' + (contaF === SEM_CONTA ? ' on' : '') + '" onclick="AGV.filtrarPorConta(\'' + SEM_CONTA + '\')">' +
+        '<span class="cx-conta-nome"><span class="material-symbols-outlined">help</span>Entradas sem conta</span>' +
+        '<span class="cx-conta-saldo">' + fmtMoney(sem.e) + '</span>' +
+        '<span class="cx-conta-det">' + sem.n + (sem.n === 1 ? ' entrada antiga' : ' entradas antigas') + ' · toque para ver e definir a conta</span>' +
+      '</button>';
+    }
+    document.getElementById('cx-contas').innerHTML = html;
+    document.getElementById('cx-contas-sub').innerHTML = 'Saldo de cada conta em <b class="text-on-surface">' + escapeHtml(periodo.label) + '</b> (entradas − saídas lançadas nela) · total nas contas: <b class="text-on-surface">' + fmtMoney(geral) + '</b>. Toque numa conta para ver só os lançamentos dela.';
+  }
+
+  /* gerenciar contas */
+  function salvarContas(lista){ state.meta.contasCaixa = lista; persistAll(); renderAll(); renderGerirContas(); }
+  function renderGerirContas(){
+    var usos = {};
+    state.caixa.forEach(function(l){ if (l.conta) usos[l.conta] = (usos[l.conta] || 0) + 1; });
+    document.getElementById('contas-lista').innerHTML = contasCaixa().map(function(c){
+      var n = usos[c.id] || 0;
+      return '<div class="cx-gerir' + (c.arquivada ? ' arq' : '') + '" style="--c:' + c.cor + ';">' +
+        '<input type="text" class="form-input !py-1.5" maxlength="40" value="' + escapeHtml(c.nome) + '" data-conta="' + escapeHtml(c.id) + '" title="Toque para renomear">' +
+        '<span class="text-label-sm text-on-surface-variant shrink-0" title="Lançamentos nesta conta">' + n + '</span>' +
+        (n === 0 && c.arquivada
+          ? '<button type="button" class="icon-btn danger" data-excluir="' + escapeHtml(c.id) + '" title="Excluir conta (sem lançamentos)"><span class="material-symbols-outlined text-[18px]">delete</span></button>'
+          : '') +
+        '<button type="button" class="icon-btn" data-arquivar="' + escapeHtml(c.id) + '" title="' + (c.arquivada ? 'Reativar conta' : 'Arquivar conta') + '"><span class="material-symbols-outlined text-[18px]">' + (c.arquivada ? 'unarchive' : 'archive') + '</span></button>' +
+      '</div>';
+    }).join('');
+  }
+  document.getElementById('btn-gerenciar-contas').addEventListener('click', function(){ renderGerirContas(); openModal('modal-contas'); });
+  document.getElementById('btn-close-modal-contas').addEventListener('click', function(){ closeModal('modal-contas'); });
+  document.getElementById('modal-contas').addEventListener('click', function(e){ if (e.target === this) closeModal('modal-contas'); });
+  document.getElementById('contas-lista').addEventListener('change', function(e){
+    var id = e.target.dataset.conta, nome = e.target.value.trim();
+    if (!id) return;
+    var lista = clonar(contasCaixa());
+    if (!nome){ renderGerirContas(); return; }
+    if (lista.some(function(c){ return c.id !== id && c.nome.toLowerCase() === nome.toLowerCase(); })){ toast('Já existe uma conta com esse nome.'); renderGerirContas(); return; }
+    lista.forEach(function(c){ if (c.id === id) c.nome = nome; });
+    salvarContas(lista);
+    toast('Conta renomeada.');
+  });
+  document.getElementById('contas-lista').addEventListener('click', function(e){
+    var b = e.target.closest('button');
+    if (!b) return;
+    var lista = clonar(contasCaixa());
+    if (b.dataset.arquivar){
+      var c = lista.find(function(x){ return x.id === b.dataset.arquivar; });
+      if (!c.arquivada && lista.filter(function(x){ return !x.arquivada; }).length <= 1){ toast('Precisa ter pelo menos uma conta ativa.'); return; }
+      c.arquivada = !c.arquivada;
+      if (!c.arquivada) delete c.arquivada;
+      salvarContas(lista);
+      toast(c.arquivada ? 'Conta arquivada.' : 'Conta reativada.');
+    } else if (b.dataset.excluir){
+      if (!confirm('Excluir a conta "' + nomeConta(b.dataset.excluir) + '"?')) return;
+      salvarContas(lista.filter(function(x){ return x.id !== b.dataset.excluir; }));
+    }
+  });
+  function criarConta(){
+    var inp = document.getElementById('conta-nova-nome'), nome = inp.value.trim();
+    if (!nome){ inp.focus(); return; }
+    var lista = clonar(contasCaixa());
+    if (lista.some(function(c){ return c.nome.toLowerCase() === nome.toLowerCase(); })){ toast('Já existe uma conta com esse nome.'); return; }
+    var usadas = lista.map(function(c){ return c.cor; });
+    var cor = CORES_CONTA_EXTRA.find(function(x){ return usadas.indexOf(x) === -1; }) || CORES_CONTA_EXTRA[lista.length % CORES_CONTA_EXTRA.length];
+    var base = nome.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'conta';
+    lista.push({ id: base + '-' + Date.now().toString(36), nome: nome, cor: cor, icone: 'account_balance' });
+    inp.value = '';
+    salvarContas(lista);
+    toast('Conta "' + nome + '" criada.');
+  }
+  document.getElementById('btn-conta-nova').addEventListener('click', criarConta);
+  document.getElementById('conta-nova-nome').addEventListener('keydown', function(e){ if (e.key === 'Enter'){ e.preventDefault(); criarConta(); } });
+  document.getElementById('filtro-caixa-conta').addEventListener('change', renderCaixa);
 
   document.getElementById('form-caixa').addEventListener('submit', function(e){
     e.preventDefault();
     var id = document.getElementById('caixa-id').value;
+    var conta = document.getElementById('caixa-conta').value;
     var payload = {
       data: document.getElementById('caixa-data').value,
       tipo: document.getElementById('caixa-tipo').value,
@@ -4197,14 +4448,16 @@
       descricao: document.getElementById('caixa-descricao').value.trim(),
       valor: Number(document.getElementById('caixa-valor').value) || 0
     };
+    if (payload.tipo === 'entrada' && !conta){ toast('Escolha para onde foi o dinheiro.'); document.getElementById('caixa-conta').focus(); return; }
+    if (conta){ payload.conta = conta; try { localStorage.setItem('agv_ultima_conta', conta); } catch(err){} }
     if (id){
       var c = state.caixa.find(function(x){ return x.id == id; });
-      if (c) Object.assign(c, payload);
+      if (c){ Object.assign(c, payload); if (!conta) delete c.conta; }
       toast('Lançamento atualizado.');
     } else {
       payload.id = nextId(state.caixa);
       state.caixa.push(payload);
-      toast('Lançamento salvo.');
+      toast('Lançamento salvo' + (conta ? ' em "' + nomeConta(conta) + '"' : '') + '.');
     }
     persistAll();
     closeModal('modal-caixa');
@@ -4219,6 +4472,8 @@
     document.getElementById('form-caixa').reset();
     document.getElementById('caixa-data').value = todayISO();
     fillCaixaCategorias();
+    document.getElementById('caixa-conta').value = '';
+    fillCaixaContas();
     document.getElementById('caixa-form-title').textContent = 'Novo Lançamento de Caixa';
     document.getElementById('caixa-submit-btn').textContent = 'Salvar Lançamento';
     openModal('modal-caixa');
@@ -4231,6 +4486,10 @@
     document.getElementById('caixa-tipo').value = c.tipo;
     fillCaixaCategorias();
     document.getElementById('caixa-categoria').value = c.categoria;
+    var selConta = document.getElementById('caixa-conta');
+    selConta.innerHTML = '<option value="' + escapeHtml(c.conta || '') + '"></option>';
+    selConta.value = c.conta || '';
+    fillCaixaContas();
     document.getElementById('caixa-valor').value = c.valor;
     document.getElementById('caixa-descricao').value = c.descricao;
     document.getElementById('caixa-form-title').textContent = 'Editar Lançamento';
@@ -4434,6 +4693,8 @@
     }
     var periodo = caixaPeriodoInfo();
     renderCaixaPagamentos(periodo);
+    fillFiltroContas();
+    renderCaixaContas(periodo);
 
     var totalEntradas = 0, totalSaidas = 0;
     state.caixa.forEach(function(c){
@@ -4461,16 +4722,29 @@
       metricCard('paid', 'Lucro Recebido', fmtMoney(lucroRecebido), '#ffcc00', lucroNote, true);
 
     var tipo = document.getElementById('filtro-caixa-tipo').value;
+    var contaF = document.getElementById('filtro-caixa-conta').value;
     var list = state.caixa.filter(function(c){
       if (!periodo.test(c.data)) return false;
       if (tipo && c.tipo !== tipo) return false;
+      if (contaF === SEM_CONTA){ if (c.conta || c.tipo !== 'entrada') return false; }
+      else if (contaF && c.conta !== contaF) return false;
       return true;
     }).slice().sort(function(a,b){ return (b.data||'').localeCompare(a.data||'') || b.id - a.id; });
 
     document.getElementById('caixa-count').textContent = state.caixa.length;
+    var resumoF = document.getElementById('caixa-filtro-resumo');
+    if (contaF){
+      var fe = 0, fs = 0;
+      list.forEach(function(c){ if (c.tipo === 'entrada') fe += Number(c.valor) || 0; else fs += Number(c.valor) || 0; });
+      resumoF.innerHTML = '<b class="text-on-surface">' + escapeHtml(contaF === SEM_CONTA ? 'Entradas sem conta' : nomeConta(contaF)) + '</b> em ' + escapeHtml(periodo.label) + ': ' + list.length + (list.length === 1 ? ' lançamento' : ' lançamentos') +
+        ' · <span class="money-pos">+' + fmtMoney(fe) + '</span>' + (fs ? ' · <span class="money-neg">−' + fmtMoney(fs) + '</span>' : '') + ' · saldo <b class="text-on-surface">' + fmtMoney(fe - fs) + '</b>' +
+        (contaF === SEM_CONTA ? ' — toque em "Definir conta" em cada uma.' : '') +
+        ' <button type="button" class="text-secondary font-semibold ml-1" onclick="AGV.filtrarPorConta(\'' + escapeHtml(contaF) + '\')">Limpar filtro</button>';
+      resumoF.classList.remove('hidden');
+    } else resumoF.classList.add('hidden');
     var tbody = document.getElementById('caixa-tbody');
     if (list.length === 0){
-      tbody.innerHTML = '<tr><td colspan="6" class="empty-row">' + emptyStateHtml('account_balance_wallet', 'Nenhum lançamento de caixa ainda.') + '</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="7" class="empty-row">' + emptyStateHtml('account_balance_wallet', contaF ? 'Nenhum lançamento nesta conta no período.' : 'Nenhum lançamento de caixa ainda.') + '</td></tr>';
       return;
     }
     tbody.innerHTML = list.map(function(c, i){
@@ -4478,6 +4752,7 @@
         '<td class="py-3 px-4 whitespace-nowrap status-accent" style="--accent:' + (c.tipo === 'entrada' ? '#10b981' : '#ef4444') + ';">' + (c.data ? c.data.split('-').reverse().join('/') : '') + '</td>' +
         '<td class="py-3 px-4">' + (c.tipo === 'entrada' ? '<span class="status-pill green"><span class="dot"></span>Entrada</span>' : '<span class="status-pill red"><span class="dot"></span>Saída</span>') + '</td>' +
         '<td class="py-3 px-4">' + escapeHtml(c.categoria) + '</td>' +
+        '<td class="py-3 px-4">' + contaBadgeHtml(c) + '</td>' +
         '<td class="py-3 px-4">' + escapeHtml(c.descricao) + '</td>' +
         '<td class="py-3 px-4 text-right ' + (c.tipo === 'entrada' ? 'money-pos' : 'money-neg') + '">' + (c.tipo === 'entrada' ? '+ ' : '- ') + fmtMoney(c.valor) + '</td>' +
         '<td class="py-3 px-4"><div class="flex gap-1 justify-center">' +
@@ -7387,7 +7662,7 @@
     editProduto: editProduto, deleteProduto: deleteProduto,
     editKit: editKit, deleteKit: deleteKit,
     editPedido: editPedido, deletePedido: deletePedido, receberPedido: receberPedido,
-    editCaixa: editCaixa, deleteCaixa: deleteCaixa,
+    editCaixa: editCaixa, deleteCaixa: deleteCaixa, filtrarPorConta: filtrarPorConta,
     gerarOrcamentoPedido: gerarOrcamentoPedido,
     selecionarDiaEntrega: selecionarDiaEntrega, toggleCidadeFiltroEntrega: toggleCidadeFiltroEntrega, setCidadeFiltroEntrega: setCidadeFiltroEntrega,
     setPedidoCidade: setPedidoCidade, setPedidoEndereco: setPedidoEndereco,

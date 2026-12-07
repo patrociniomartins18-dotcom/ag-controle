@@ -868,6 +868,7 @@
                 </button>
 </div>
 </div>
+<div class="flex flex-wrap items-center gap-2 mb-4" id="produtos-marca-filtro"></div>
 <div class="grid-view-active" id="product-container">
 <div class="product-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="produtos-grid"></div>
 </div>
@@ -1151,6 +1152,26 @@
                 </button>
 </div>
 </div>
+<div class="bg-surface-container-lowest rounded-xl shadow-level-1 overflow-hidden mb-stack-lg" id="relatorio-marca-card">
+<div class="p-stack-md border-b border-outline-variant flex flex-col sm:flex-row justify-between sm:items-center gap-3">
+<div>
+<h2 class="text-body-lg font-body-lg font-semibold text-primary flex items-center gap-2"><span class="material-symbols-outlined text-solar-gold text-[22px]">sell</span>Vendas por marca</h2>
+<p class="text-label-sm text-on-surface-variant mt-1">Quanto cada marca vendeu, pela marca de cada produto. Vendas canceladas não entram. Uma venda com produtos das duas marcas conta para as duas (cada uma com os seus itens).</p>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<select class="filter-select" id="rm-periodo" style="padding:6px 30px 6px 12px;font-size:12px;">
+<option value="mes">Este mês</option>
+<option value="mesant">Mês passado</option>
+<option value="30">Últimos 30 dias</option>
+<option value="90">Últimos 90 dias</option>
+<option value="365">Últimos 12 meses</option>
+<option value="todos">Todo o período</option>
+</select>
+<button type="button" class="btn-outline btn-sm" id="rm-csv"><span class="material-symbols-outlined text-[16px]">download</span>CSV</button>
+</div>
+</div>
+<div class="p-4" id="rm-body"></div>
+</div>
 <div class="bento-grid mb-stack-lg">
 <div class="bento-item bento-item-lg-8 bg-surface-container-lowest rounded-xl p-stack-md shadow-level-1">
 <div class="flex justify-between items-center mb-6">
@@ -1207,6 +1228,7 @@
 </div>
 <div class="flex flex-wrap items-center gap-2">
 <div class="rl-tabs"><button type="button" id="rp-tab-produto" class="on">Produto</button><button type="button" id="rp-tab-cor">Cor</button><button type="button" id="rp-tab-combo">Produto + cor</button></div>
+<select class="filter-select" id="rp-marca" style="padding:6px 30px 6px 12px;font-size:12px;"><option value="">Todas as marcas</option></select>
 <select class="filter-select" id="rp-ordem" style="padding:6px 30px 6px 12px;font-size:12px;"><option value="qtd">Ordenar: Quantidade</option><option value="fat">Ordenar: Faturamento</option><option value="lucro">Ordenar: Lucro</option></select>
 <select class="filter-select" id="rp-periodo" style="padding:6px 30px 6px 12px;font-size:12px;"><option value="">Todo o período</option><option value="30">Últimos 30 dias</option><option value="90">Últimos 90 dias</option><option value="365">Últimos 12 meses</option></select>
 </div>
@@ -1524,6 +1546,7 @@
 <div class="grid grid-cols-1 gap-4">
 <div><label class="form-label">Nome do produto</label><input class="form-input" type="text" id="produto-nome" required placeholder="Ex: CADEIRA MODELO A"></div>
 <div><label class="form-label">Preço de custo (R$)</label><input class="form-input" type="number" id="produto-custo" min="0" step="0.01" required></div>
+<div><label class="form-label">Marca *</label><select class="form-input" id="produto-marca" required></select></div>
 </div>
 <div class="flex gap-3 flex-wrap mt-5">
 <button type="submit" class="btn-primary" id="produto-submit-btn">Salvar Produto</button>
@@ -2399,6 +2422,75 @@
   }
   document.getElementById('btn-auditoria-integridade').addEventListener('click', auditarIntegridade);
 
+  /* ---------------- MARCAS ---------------- */
+  var MARCAS_PADRAO = ['RAXE', 'TOP PLAST'];
+  var MARCA_SEM = '__sem__';
+  function marcasLista(){ return (Array.isArray(state.meta.marcas) && state.meta.marcas.length) ? state.meta.marcas : MARCAS_PADRAO; }
+  function corMarca(m){
+    if (!m) return '#64748b';
+    var fixas = { 'RAXE': '#3b82f6', 'TOP PLAST': '#f97316' };
+    if (fixas[m]) return fixas[m];
+    var extra = ['#10b981', '#a855f7', '#ec4899', '#eab308', '#14b8a6', '#ef4444'];
+    var i = marcasLista().indexOf(m);
+    return extra[(i < 0 ? 0 : i) % extra.length];
+  }
+  function marcaDoProduto(nome){
+    var p = produtoByNome(nome);
+    if (p && p.marca) return p.marca;
+    var kit = kitPorProdutoNome(nome);
+    if (kit){
+      var set = {};
+      (kit.componentes || []).forEach(function(c){ var cp = produtoByNome(c.produto); set[(cp && cp.marca) || ''] = 1; });
+      var ks = Object.keys(set);
+      if (ks.length === 1 && ks[0]) return ks[0];
+    }
+    return '';
+  }
+  function marcaChipHtml(m){
+    return '<span class="cx-badge" style="--c:' + corMarca(m) + ';"><i></i>' + escapeHtml(m || 'Sem marca') + '</span>';
+  }
+  function preencherSelectMarca(sel, atual){
+    sel.innerHTML = '<option value="">Selecione a marca...</option>' +
+      marcasLista().map(function(m){ return '<option value="' + escapeHtml(m) + '">' + escapeHtml(m) + '</option>'; }).join('') +
+      '<option value="' + MARCA_SEM + '">Sem marca / outra</option>' +
+      '<option value="__nova__">+ Cadastrar nova marca...</option>';
+    sel.value = atual === undefined ? '' : atual;
+  }
+  document.getElementById('produto-marca').addEventListener('change', function(){
+    if (this.value !== '__nova__') return;
+    var nome = (prompt('Nome da nova marca:') || '').trim().toUpperCase();
+    if (!nome){ this.value = ''; return; }
+    var lista = marcasLista().slice();
+    if (lista.indexOf(nome) === -1){ lista.push(nome); state.meta.marcas = lista; persistAll(); toast('Marca "' + nome + '" cadastrada.'); }
+    preencherSelectMarca(this, nome);
+  });
+  function setMarcaProduto(id, marca){
+    var p = state.produtos.find(function(x){ return x.id === id; });
+    if (!p) return;
+    if (marca) p.marca = marca; else delete p.marca;
+    persistAll();
+    renderAll();
+    toast('"' + p.nome + '" agora é ' + (marca || 'sem marca') + '.');
+  }
+  var prodMarcaFiltro = '';
+  function renderFiltroMarcaProdutos(){
+    var cont = {}, sem = 0;
+    state.produtos.forEach(function(p){ if (p.marca) cont[p.marca] = (cont[p.marca] || 0) + 1; else sem++; });
+    if (prodMarcaFiltro === MARCA_SEM && !sem) prodMarcaFiltro = '';
+    function chip(val, rot, n, cor){
+      var on = prodMarcaFiltro === val;
+      return '<button type="button" class="status-pill ' + (on ? 'blue' : '') + '" style="cursor:pointer;" onclick="AGV.filtrarMarcaProdutos(\'' + escapeHtml(val) + '\')">' +
+        (cor ? '<span class="w-2 h-2 rounded-full inline-block" style="background:' + cor + ';"></span>' : '') + escapeHtml(rot) + ' <b>' + n + '</b></button>';
+    }
+    document.getElementById('produtos-marca-filtro').innerHTML =
+      '<span class="text-label-sm text-on-surface-variant mr-1">Marca:</span>' +
+      chip('', 'Todas', state.produtos.length) +
+      marcasLista().map(function(m){ return chip(m, m, cont[m] || 0, corMarca(m)); }).join('') +
+      (sem ? chip(MARCA_SEM, 'Sem marca', sem, '#64748b') : '') +
+      (sem ? '<span class="text-label-sm ml-1" style="color:#fbbf24;">' + sem + (sem === 1 ? ' produto ainda sem marca' : ' produtos ainda sem marca') + ' — toque na marca dentro do card para classificar.</span>' : '');
+  }
+  function filtrarMarcaProdutos(v){ prodMarcaFiltro = prodMarcaFiltro === v ? '' : v; renderProdutos(); }
+
   /* ---------------- PRODUTOS ---------------- */
   var formProduto = document.getElementById('form-produto');
   formProduto.addEventListener('submit', function(e){
@@ -2406,15 +2498,20 @@
     var id = document.getElementById('produto-id').value;
     var nome = document.getElementById('produto-nome').value.trim();
     var custo = Number(document.getElementById('produto-custo').value) || 0;
+    var marcaSel = document.getElementById('produto-marca').value;
     if (!nome) return;
+    if (!marcaSel || marcaSel === '__nova__'){ toast('Escolha a marca do produto.'); document.getElementById('produto-marca').focus(); return; }
+    var marca = marcaSel === MARCA_SEM ? '' : marcaSel;
     if (id){
       var p = state.produtos.find(function(x){ return x.id == id; });
-      if (p){ p.nome = nome; p.custo = custo; }
+      if (p){ p.nome = nome; p.custo = custo; if (marca) p.marca = marca; else delete p.marca; }
       toast('Produto atualizado.');
     } else {
       if (produtoByNome(nome)) { toast('Já existe um produto com esse nome.'); return; }
-      state.produtos.push({ id: nextId(state.produtos), nome:nome, custo:custo });
-      toast('Produto cadastrado.');
+      var novo = { id: nextId(state.produtos), nome:nome, custo:custo };
+      if (marca) novo.marca = marca;
+      state.produtos.push(novo);
+      toast('Produto cadastrado' + (marca ? ' (' + marca + ')' : '') + '.');
     }
     persistAll();
     closeModal('modal-produto');
@@ -2427,6 +2524,7 @@
   document.getElementById('btn-novo-produto').addEventListener('click', function(){
     document.getElementById('produto-id').value = '';
     formProduto.reset();
+    preencherSelectMarca(document.getElementById('produto-marca'), (prodMarcaFiltro && prodMarcaFiltro !== MARCA_SEM) ? prodMarcaFiltro : '');
     document.getElementById('produto-form-title').textContent = 'Adicionar Produto';
     document.getElementById('produto-submit-btn').textContent = 'Salvar Produto';
     openModal('modal-produto');
@@ -2437,6 +2535,7 @@
     document.getElementById('produto-id').value = p.id;
     document.getElementById('produto-nome').value = p.nome;
     document.getElementById('produto-custo').value = p.custo;
+    preencherSelectMarca(document.getElementById('produto-marca'), p.marca || '');
     document.getElementById('produto-form-title').textContent = 'Editar Produto';
     document.getElementById('produto-submit-btn').textContent = 'Salvar alterações';
     openModal('modal-produto');
@@ -2458,8 +2557,12 @@
   function renderProdutos(){
     var busca = (document.getElementById('filtro-produto-busca').value || '').toLowerCase();
     var grid = document.getElementById('produtos-grid');
-    var list = state.produtos.filter(function(p){ return p.nome.toLowerCase().indexOf(busca) !== -1; })
-      .slice().sort(function(a,b){ return a.nome.localeCompare(b.nome); });
+    renderFiltroMarcaProdutos();
+    var list = state.produtos.filter(function(p){
+      if (p.nome.toLowerCase().indexOf(busca) === -1) return false;
+      if (prodMarcaFiltro === MARCA_SEM) return !p.marca;
+      return !prodMarcaFiltro || p.marca === prodMarcaFiltro;
+    }).slice().sort(function(a,b){ return a.nome.localeCompare(b.nome); });
 
     var agg = {};
     state.pedidos.forEach(function(ped){
@@ -2473,7 +2576,7 @@
     });
 
     if (list.length === 0){
-      grid.innerHTML = '<p class="empty-row col-span-full">' + emptyStateHtml('inventory_2', 'Nenhum produto cadastrado ainda.') + '</p>';
+      grid.innerHTML = '<p class="empty-row col-span-full">' + emptyStateHtml('inventory_2', state.produtos.length ? 'Nenhum produto neste filtro.' : 'Nenhum produto cadastrado ainda.') + '</p>';
       return;
     }
     grid.innerHTML = list.map(function(p){
@@ -2482,6 +2585,11 @@
         '<div class="product-details p-4">' +
           '<div class="product-info">' +
             '<h3 class="text-body-md font-body-md font-semibold text-on-background line-clamp-1">' + escapeHtml(p.nome) + '</h3>' +
+            (p.marca
+              ? '<div class="mt-1">' + marcaChipHtml(p.marca) + '</div>'
+              : '<div class="mt-2 flex flex-wrap items-center gap-1.5"><span class="text-label-sm" style="color:#fbbf24;">Marca:</span>' +
+                  marcasLista().map(function(m){ return '<button type="button" class="mr-mover" style="--c:' + corMarca(m) + ';width:auto;padding:0 9px;height:24px;" onclick="AGV.setMarcaProduto(' + p.id + ', \'' + escapeHtml(m) + '\')">' + escapeHtml(m) + '</button>'; }).join('') +
+                '</div>') +
             '<p class="text-[13px] text-on-surface-variant mt-1">' + a.qtd + ' vendidos &middot; ' + fmtMoney(a.fat) + ' faturados</p>' +
             '<div class="mt-3 flex items-end gap-2 so-dono">' +
               '<span class="text-headline-md font-headline-md font-bold text-primary">' + fmtMoney(p.custo) + '</span>' +
@@ -7133,8 +7241,131 @@
   document.getElementById('rl-periodo').addEventListener('change', function(){ rlDias = this.value; rlTodos = false; renderRelatorioLocal(); });
 
 
+  /* Vendas por marca */
+  function ultimoDiaMes(key){ var p = key.split('-'); return new Date(Number(p[0]), Number(p[1]), 0).getDate(); }
+  function rmJanela(v){
+    var hoje = todayISO(), mk = monthKey(hoje);
+    if (v === 'mes'){
+      var ant = mesAnteriorDeKey(mk), dia = Math.min(Number(hoje.slice(8, 10)), ultimoDiaMes(ant));
+      return { ini: mk + '-01', fim: hoje, label: monthLabel(mk), pIni: ant + '-01', pFim: ant + '-' + String(dia).padStart(2, '0'), pLabel: 'mesmo período de ' + monthLabel(ant) };
+    }
+    if (v === 'mesant'){
+      var a = mesAnteriorDeKey(mk), aa = mesAnteriorDeKey(a);
+      return { ini: a + '-01', fim: a + '-' + ultimoDiaMes(a), label: monthLabel(a), pIni: aa + '-01', pFim: aa + '-' + ultimoDiaMes(aa), pLabel: monthLabel(aa) };
+    }
+    if (v === 'todos') return { ini: '', fim: '9999-12-31', label: 'todo o período' };
+    var n = Number(v), ini = addDays(hoje, -(n - 1));
+    return { ini: ini, fim: hoje, label: 'últimos ' + n + ' dias', pIni: addDays(ini, -n), pFim: addDays(ini, -1), pLabel: n + ' dias anteriores' };
+  }
+  function itensVendidosEntre(ini, fim, cb){
+    state.pedidos.forEach(function(p){
+      if (statusPillClass(p.status) === 'red') return;
+      var d = p.data || '';
+      if (!d || (ini && d < ini) || d > fim) return;
+      var its = p.itens || [], valorPedido = 0, gastos = Number(p.gastos) || 0;
+      its.forEach(function(it){ valorPedido += (Number(it.quantidade) || 0) * (Number(it.valorUnitario) || 0); });
+      its.forEach(function(it){
+        var q = Number(it.quantidade) || 0, vu = Number(it.valorUnitario) || 0;
+        var cu = (it.custoUnitario === undefined || it.custoUnitario === null) ? custoDoProduto(it.produto) : Number(it.custoUnitario);
+        var fat = q * vu;
+        cb(p, it, { q: q, fat: fat, lucro: fat - q * cu - (valorPedido > 0 ? gastos * fat / valorPedido : 0), marca: marcaDoProduto(it.produto) });
+      });
+    });
+  }
+  function agregarMarcas(ini, fim){
+    var mapa = {}, tot = { fat: 0, qtd: 0, lucro: 0, pedidos: {} };
+    itensVendidosEntre(ini, fim, function(p, it, v){
+      var g = mapa[v.marca] || (mapa[v.marca] = { marca: v.marca, fat: 0, qtd: 0, lucro: 0, pedidos: {}, prods: {} });
+      g.fat += v.fat; g.qtd += v.q; g.lucro += v.lucro; g.pedidos[p.id] = 1;
+      var nome = (it.produto || '').trim() || 'Sem nome';
+      var pr = g.prods[nome] || (g.prods[nome] = { nome: nome, qtd: 0, fat: 0 });
+      pr.qtd += v.q; pr.fat += v.fat;
+      tot.fat += v.fat; tot.qtd += v.q; tot.lucro += v.lucro; tot.pedidos[p.id] = 1;
+    });
+    Object.keys(mapa).forEach(function(k){ mapa[k].n = Object.keys(mapa[k].pedidos).length; });
+    tot.n = Object.keys(tot.pedidos).length;
+    return { mapa: mapa, tot: tot };
+  }
+  function rmVariacao(atual, antes){
+    if (!antes) return atual > 0 ? '<span class="text-label-sm" style="color:#34d399;">novo</span>' : '';
+    var pct = (atual - antes) / antes * 100, up = pct >= 0;
+    return '<span class="text-label-sm font-semibold" style="color:' + (up ? '#34d399' : '#f87171') + ';">' + (up ? '▲ ' : '▼ ') + Math.abs(pct).toFixed(0) + '%</span>';
+  }
+  var rmPeriodo = 'mes';
+  function rmDados(){
+    var j = rmJanela(rmPeriodo), r = agregarMarcas(j.ini, j.fim), prev = j.pIni ? agregarMarcas(j.pIni, j.pFim) : null;
+    var marcas = marcasLista().slice();
+    Object.keys(r.mapa).forEach(function(m){ if (m && marcas.indexOf(m) === -1) marcas.push(m); });
+    if (r.mapa['']) marcas.push('');
+    return { j: j, r: r, prev: prev, marcas: marcas };
+  }
+  function renderRelatorioMarcas(){
+    var body = document.getElementById('rm-body');
+    if (!body) return;
+    var D = rmDados(), j = D.j, r = D.r, prev = D.prev;
+    var vazio = { fat: 0, qtd: 0, lucro: 0, n: 0, prods: {} };
+    var semMarcaProd = state.produtos.filter(function(p){ return !p.marca; }).length;
+    var html = '';
+    if (semMarcaProd){
+      html += '<div class="rounded-lg p-3 mb-4 flex flex-col sm:flex-row sm:items-center gap-2 justify-between" style="background:rgba(245,179,1,0.08);border:1px solid rgba(245,179,1,0.35);">' +
+        '<span class="text-body-sm"><b style="color:#fbbf24;">' + semMarcaProd + (semMarcaProd === 1 ? ' produto ainda não tem marca' : ' produtos ainda não têm marca') + '.</b> <span class="text-on-surface-variant">As vendas deles aparecem em "Sem marca" até você classificar.</span></span>' +
+        '<button type="button" class="btn-accent btn-sm shrink-0" onclick="AGV.classificarMarcas()"><span class="material-symbols-outlined text-[16px]">sell</span>Classificar produtos</button></div>';
+    }
+    html += '<p class="text-label-sm text-on-surface-variant mb-3">Período: <b class="text-on-surface">' + escapeHtml(j.label) + '</b>' + (j.pLabel ? ' · comparação com ' + escapeHtml(j.pLabel) : '') + ' · total ' + fmtMoney(r.tot.fat) + ' em ' + r.tot.n + (r.tot.n === 1 ? ' venda' : ' vendas') + '</p>';
+    html += '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 mb-5">' + D.marcas.map(function(m){
+      var g = r.mapa[m] || vazio, ga = prev ? (prev.mapa[m] || vazio) : null;
+      var pct = r.tot.fat > 0 ? g.fat / r.tot.fat * 100 : 0;
+      var top = Object.keys(g.prods).map(function(k){ return g.prods[k]; }).sort(function(a, b){ return b.fat - a.fat; }).slice(0, 3);
+      return '<div class="cx-conta" style="--c:' + corMarca(m) + ';cursor:default;transform:none;">' +
+        '<span class="cx-conta-nome"><span class="material-symbols-outlined">sell</span>' + escapeHtml(m || 'Sem marca') + '<span class="ml-auto">' + (ga ? rmVariacao(g.fat, ga.fat) : '') + '</span></span>' +
+        '<span class="cx-conta-saldo">' + fmtMoney(g.fat) + '</span>' +
+        '<div class="rl-bar" style="margin:4px 0 2px;"><i style="width:' + Math.max(1, Math.round(pct)) + '%;background:' + corMarca(m) + ';"></i></div>' +
+        '<span class="cx-conta-det"><b style="color:#e2e8f0;">' + pct.toFixed(1) + '%</b> do faturamento · ' + g.qtd + (g.qtd === 1 ? ' unidade' : ' unidades') + ' · ' + g.n + (g.n === 1 ? ' venda' : ' vendas') + '</span>' +
+        '<span class="cx-conta-det">Lucro: <span class="' + (g.lucro >= 0 ? 'e' : 's') + '">' + fmtMoney(g.lucro) + '</span>' + (g.qtd ? ' · média ' + fmtMoney(g.fat / g.qtd) + '/un.' : '') + (ga ? ' · antes: ' + fmtMoney(ga.fat) : '') + '</span>' +
+        (top.length ? '<div class="mt-2 pt-2 border-t border-white/[0.06] flex flex-col gap-1">' + top.map(function(t, i){ return '<div class="flex justify-between gap-2 text-label-sm"><span class="truncate text-on-surface-variant"><span class="rl-pos">' + (i + 1) + '</span>' + escapeHtml(t.nome) + '</span><span class="shrink-0 text-on-surface">' + t.qtd + ' un. · ' + fmtMoney(t.fat) + '</span></div>'; }).join('') + '</div>' : '') +
+      '</div>';
+    }).join('') + '</div>';
+
+    // evolução mensal (últimos 6 meses)
+    var meses = [], mk = monthKey(todayISO());
+    for (var i = 0; i < 6; i++){ meses.unshift(mk); mk = mesAnteriorDeKey(mk); }
+    var linhas = meses.map(function(k){ var a = agregarMarcas(k + '-01', k + '-' + ultimoDiaMes(k)); return { k: k, a: a }; });
+    var marcasMes = D.marcas.slice();
+    linhas.forEach(function(l){ Object.keys(l.a.mapa).forEach(function(m){ if (marcasMes.indexOf(m) === -1) marcasMes.push(m); }); });
+    var maxMes = Math.max.apply(null, linhas.map(function(l){ return l.a.tot.fat; }).concat([1]));
+    html += '<h3 class="text-body-md font-semibold text-on-surface mb-2">Evolução mês a mês</h3>' +
+      '<div class="overflow-x-auto"><table class="w-full text-left border-collapse min-w-[640px]"><thead><tr class="font-label-caps text-[10px] text-on-surface-variant uppercase tracking-wider">' +
+      '<th class="py-2 px-3 font-semibold">Mês</th>' + marcasMes.map(function(m){ return '<th class="py-2 px-3 font-semibold text-right"><span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full inline-block" style="background:' + corMarca(m) + ';"></span>' + escapeHtml(m || 'Sem marca') + '</span></th>'; }).join('') +
+      '<th class="py-2 px-3 font-semibold text-right">Total</th><th class="py-2 px-3 font-semibold" style="width:24%;">Divisão</th></tr></thead><tbody class="text-body-sm">' +
+      linhas.slice().reverse().map(function(l){
+        var tot = l.a.tot.fat;
+        return '<tr class="border-t border-white/[0.05]"><td class="py-2 px-3 font-medium whitespace-nowrap">' + escapeHtml(monthLabel(l.k)) + '</td>' +
+          marcasMes.map(function(m){ var g = l.a.mapa[m]; return '<td class="py-2 px-3 text-right whitespace-nowrap">' + (g ? fmtMoney(g.fat) + '<div class="text-label-sm text-on-surface-variant">' + g.qtd + ' un. · ' + (tot ? (g.fat / tot * 100).toFixed(0) : 0) + '%</div>' : '<span class="text-on-surface-variant">—</span>') + '</td>'; }).join('') +
+          '<td class="py-2 px-3 text-right font-semibold whitespace-nowrap">' + fmtMoney(tot) + '</td>' +
+          '<td class="py-2 px-3"><div style="display:flex;height:10px;border-radius:9999px;overflow:hidden;background:rgba(255,255,255,0.06);width:' + Math.max(4, Math.round(tot / maxMes * 100)) + '%;">' +
+            marcasMes.map(function(m){ var g = l.a.mapa[m]; return g && tot ? '<i title="' + escapeHtml(m || 'Sem marca') + '" style="display:block;width:' + (g.fat / tot * 100) + '%;background:' + corMarca(m) + ';"></i>' : ''; }).join('') +
+          '</div></td></tr>';
+      }).join('') + '</tbody></table></div>';
+    body.innerHTML = html;
+  }
+  document.getElementById('rm-periodo').addEventListener('change', function(){ rmPeriodo = this.value; renderRelatorioMarcas(); });
+  document.getElementById('rm-csv').addEventListener('click', function(){
+    var D = rmDados(), L = [['Marca', 'Periodo', 'Faturamento', 'Unidades', 'Vendas', 'Lucro', '% do faturamento'].join(';')];
+    D.marcas.forEach(function(m){
+      var g = D.r.mapa[m] || { fat: 0, qtd: 0, n: 0, lucro: 0 };
+      L.push([m || 'Sem marca', D.j.label, g.fat.toFixed(2).replace('.', ','), g.qtd, g.n, g.lucro.toFixed(2).replace('.', ','), (D.r.tot.fat ? g.fat / D.r.tot.fat * 100 : 0).toFixed(1).replace('.', ',')].join(';'));
+    });
+    var blob = new Blob(['﻿' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'vendas-por-marca-' + rmPeriodo + '-' + todayISO() + '.csv';
+    a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+  });
+  function classificarMarcas(){ prodMarcaFiltro = MARCA_SEM; goToView('produtos'); }
+
   /* Ranking de produtos e cores */
-  var rpTipo = 'produto', rpOrdem = 'qtd', rpDias = '', rpTodos = false;
+  var rpTipo = 'produto', rpOrdem = 'qtd', rpDias = '', rpTodos = false, rpMarca = '';
   function rankingProdutos(){
     var corte = rpDias ? addDays(todayISO(), -Number(rpDias)) : '';
     var mapa = {}, tot = { qtd: 0, fat: 0, lucro: 0 };
@@ -7146,6 +7377,7 @@
       its.forEach(function(it){ valorPedido += (Number(it.quantidade) || 0) * (Number(it.valorUnitario) || 0); });
       var gastos = Number(p.gastos) || 0;
       its.forEach(function(it){
+        if (rpMarca){ var mk = marcaDoProduto(it.produto); if (rpMarca === MARCA_SEM ? mk : mk !== rpMarca) return; }
         var q = Number(it.quantidade) || 0, vu = Number(it.valorUnitario) || 0;
         var cu = (it.custoUnitario === undefined || it.custoUnitario === null) ? custoDoProduto(it.produto) : Number(it.custoUnitario);
         var fat = q * vu;
@@ -7166,6 +7398,11 @@
     var body = document.getElementById('rp-body');
     if (!body) return;
     ['produto', 'cor', 'combo'].forEach(function(t){ document.getElementById('rp-tab-' + t).classList.toggle('on', rpTipo === t); });
+    var selM = document.getElementById('rp-marca');
+    selM.innerHTML = '<option value="">Todas as marcas</option>' + marcasLista().map(function(m){ return '<option value="' + escapeHtml(m) + '">Marca: ' + escapeHtml(m) + '</option>'; }).join('') + '<option value="' + MARCA_SEM + '">Sem marca</option>';
+    selM.value = rpMarca;
+    if (selM.value !== rpMarca){ rpMarca = ''; selM.value = ''; }
+    renderRelatorioMarcas();
     var r = rankingProdutos();
     if (!r.lista.length){
       body.innerHTML = '<div class="rotas-vazio-lista">Sem itens vendidos neste período.</div>';
@@ -7198,6 +7435,7 @@
     document.getElementById('rp-tab-' + t).addEventListener('click', function(){ rpTipo = t; rpTodos = false; renderRelatorioProdutos(); });
   });
   document.getElementById('rp-ordem').addEventListener('change', function(){ rpOrdem = this.value; rpTodos = false; renderRelatorioProdutos(); });
+  document.getElementById('rp-marca').addEventListener('change', function(){ rpMarca = this.value; rpTodos = false; renderRelatorioProdutos(); });
   document.getElementById('rp-periodo').addEventListener('change', function(){ rpDias = this.value; rpTodos = false; renderRelatorioProdutos(); });
 
   /* ================= CONTA, BANCO DE DADOS (SUPABASE) E SINCRONIZAÇÃO ================= */
@@ -7808,6 +8046,7 @@
     editKit: editKit, deleteKit: deleteKit,
     editPedido: editPedido, deletePedido: deletePedido, receberPedido: receberPedido,
     editCaixa: editCaixa, deleteCaixa: deleteCaixa, filtrarPorConta: filtrarPorConta,
+    setMarcaProduto: setMarcaProduto, filtrarMarcaProdutos: filtrarMarcaProdutos, classificarMarcas: classificarMarcas,
     gerarOrcamentoPedido: gerarOrcamentoPedido,
     selecionarDiaEntrega: selecionarDiaEntrega, toggleCidadeFiltroEntrega: toggleCidadeFiltroEntrega, setCidadeFiltroEntrega: setCidadeFiltroEntrega,
     setPedidoCidade: setPedidoCidade, setPedidoEndereco: setPedidoEndereco,

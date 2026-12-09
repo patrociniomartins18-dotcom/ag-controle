@@ -932,6 +932,24 @@
 </div>
 <div class="cx-contas" id="cx-contas"></div>
 </div>
+<div class="bg-white/[0.02] backdrop-blur-md rounded-2xl border border-white/[0.08] p-5 mb-stack-lg" id="cx-saidas-card">
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+<div>
+<h3 class="text-body-lg font-body-lg font-semibold text-on-surface flex items-center gap-2"><span class="material-symbols-outlined text-solar-gold">inventory</span>Produtos que saíram</h3>
+<p class="text-label-sm text-on-surface-variant mt-0.5">Produtos das vendas que tiveram entrada lançada no caixa no dia escolhido.</p>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<button type="button" class="icon-btn" id="cx-sd-ant" title="Dia anterior"><span class="material-symbols-outlined">chevron_left</span></button>
+<input type="date" class="filter-select" id="cx-sd-dia" style="padding:6px 10px;font-size:13px;">
+<button type="button" class="icon-btn" id="cx-sd-prox" title="Próximo dia"><span class="material-symbols-outlined">chevron_right</span></button>
+<button type="button" class="btn-outline btn-sm" id="cx-sd-ontem">Ontem</button>
+<button type="button" class="btn-outline btn-sm" id="cx-sd-hoje">Hoje</button>
+<div class="rl-tabs"><button type="button" id="cx-sd-tab-venda" class="on" title="Como foi vendido (conjunto inteiro)">Como vendido</button><button type="button" id="cx-sd-tab-peca" title="Conjuntos desmontados nas peças">Por peça</button></div>
+<button type="button" class="btn-outline btn-sm" id="cx-sd-copiar" title="Copiar a lista para mandar no WhatsApp"><span class="material-symbols-outlined text-[16px]">content_copy</span>Copiar</button>
+</div>
+</div>
+<div id="cx-sd-body"></div>
+</div>
 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-stack-lg">
 <div class="lg:col-span-8 rounded-2xl shadow-level-1 p-6">
 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -4923,8 +4941,122 @@
     '</div>';
   }
 
+  /* ---------- Produtos que saíram: vendas com entrada no caixa no dia ---------- */
+  var sdDia = null, sdModo = 'venda';
+  function kitPartes(nomeKit){
+    var kit = kitPorProdutoNome(nomeKit);
+    var comps = kit ? (kit.componentes || []).filter(function(c){ return c.produto && Number(c.quantidade) > 0; }) : [];
+    if (!comps.length) return null;
+    var pesos = comps.map(function(c){ return (Number(c.quantidade) || 0) * (Number(custoDoProduto(c.produto)) || 0); });
+    var soma = pesos.reduce(function(a, b){ return a + b; }, 0);
+    if (!(soma > 0)){ pesos = comps.map(function(c){ return Number(c.quantidade) || 0; }); soma = pesos.reduce(function(a, b){ return a + b; }, 0) || 1; }
+    return comps.map(function(c, i){ return { produto: c.produto, qtd: Number(c.quantidade) || 0, parte: pesos[i] / soma }; });
+  }
+  function sdDados(dia){
+    var vendas = [], vistos = {}, entradas = 0;
+    state.caixa.forEach(function(l){
+      if (l.tipo !== 'entrada' || l.categoria !== 'Venda' || l.pedidoId == null || l.data !== dia) return;
+      var p = state.pedidos.find(function(x){ return x.id === l.pedidoId; });
+      if (!p) return;
+      entradas += Number(l.valor) || 0;
+      if (vistos[p.id]) return;
+      vistos[p.id] = 1;
+      vendas.push({ p: p, l: l });
+    });
+    var mapa = {}, totQ = 0, totV = 0;
+    function add(produto, cor, q, v, extra){
+      produto = (produto || '').trim() || 'Sem nome'; cor = (cor || '').trim();
+      var k = normalizarTxt(produto) + '|' + normalizarTxt(cor);
+      var g = mapa[k] || (mapa[k] = { produto: produto, cor: cor, q: 0, v: 0, vendas: {}, viaKit: 0, pecas: null });
+      g.q += q; g.v += v;
+      if (extra && extra.vendaId) g.vendas[extra.vendaId] = 1;
+      if (extra && extra.viaKit) g.viaKit += q;
+      if (extra && extra.pecas) g.pecas = extra.pecas;
+      totQ += q; totV += v;
+    }
+    vendas.forEach(function(x){
+      (x.p.itens || []).forEach(function(it){
+        var q = Number(it.quantidade) || 0, v = q * (Number(it.valorUnitario) || 0), partes = kitPartes(it.produto);
+        if (sdModo === 'peca' && partes){
+          partes.forEach(function(pt){ add(pt.produto, it.cor, q * pt.qtd, v * pt.parte, { vendaId: x.p.id, viaKit: true }); });
+        } else {
+          add(it.produto, it.cor, q, v, { vendaId: x.p.id, pecas: partes ? partes.map(function(pt){ return pt.qtd + '× ' + pt.produto; }).join(' · ') : null });
+        }
+      });
+    });
+    var lista = Object.keys(mapa).map(function(k){ var g = mapa[k]; g.n = Object.keys(g.vendas).length; return g; })
+      .sort(function(a, b){ return (b.q - a.q) || a.produto.localeCompare(b.produto); });
+    return { vendas: vendas, lista: lista, totQ: totQ, totV: totV, entradas: entradas };
+  }
+  function sdTitulo(dia){ var d = new Date(dia + 'T00:00:00'); return WEEKDAY_NAMES[d.getDay()] + ', ' + dataBR(dia); }
+  function renderSaidasDia(){
+    var body = document.getElementById('cx-sd-body');
+    if (!body) return;
+    if (!sdDia) sdDia = addDays(todayISO(), -1);
+    document.getElementById('cx-sd-dia').value = sdDia;
+    document.getElementById('cx-sd-tab-venda').classList.toggle('on', sdModo === 'venda');
+    document.getElementById('cx-sd-tab-peca').classList.toggle('on', sdModo === 'peca');
+    var D = sdDados(sdDia);
+    var pend = state.pedidos.filter(function(p){ return p.dataEntrega === sdDia && !p.recebido && statusPillClass(p.status) !== 'red'; }).length;
+    var avisoPend = pend ? '<p class="text-label-sm mt-3" style="color:#fbbf24;">' + pend + (pend === 1 ? ' venda com entrega neste dia ainda não teve' : ' vendas com entrega neste dia ainda não tiveram') + ' entrada no caixa, por isso não aparecem aqui.</p>' : '';
+    if (!D.vendas.length){
+      body.innerHTML = '<div class="rotas-vazio-lista">Nenhuma venda com entrada no caixa em ' + escapeHtml(sdTitulo(sdDia)) + '.</div>' + avisoPend;
+      return;
+    }
+    var html = '<div class="flex flex-wrap gap-2 mb-3">' +
+      chipResumo('receipt_long', D.vendas.length + (D.vendas.length === 1 ? ' venda recebida' : ' vendas recebidas'), '#f5b301') +
+      chipResumo('inventory_2', D.totQ + (D.totQ === 1 ? ' unidade' : ' unidades') + (sdModo === 'peca' ? ' (por peça)' : ''), '#3b82f6') +
+      chipResumo('payments', 'Produtos: ' + fmtMoney(D.totV), '#10b981') +
+      (Math.abs(D.entradas - D.totV) > 0.009 ? chipResumo('account_balance_wallet', 'Entradas no caixa (com frete): ' + fmtMoney(D.entradas), '#94a3b8') : '') +
+    '</div>';
+    html += '<div class="overflow-x-auto"><table class="w-full text-left border-collapse min-w-[560px]"><thead><tr class="font-label-caps text-[10px] text-on-surface-variant uppercase tracking-wider">' +
+      '<th class="py-2 px-3 font-semibold">Produto</th><th class="py-2 px-3 font-semibold">Cor</th><th class="py-2 px-3 font-semibold text-right">Qtd</th><th class="py-2 px-3 font-semibold text-right">Valor</th><th class="py-2 px-3 font-semibold text-right">Vendas</th></tr></thead><tbody class="text-body-sm">' +
+      D.lista.map(function(g){
+        var mk = kitPorProdutoNome(g.produto) ? '' : marcaDoProduto(g.produto);
+        return '<tr class="border-t border-white/[0.05]"><td class="py-2 px-3 font-medium">' + escapeHtml(g.produto) +
+            (mk ? ' <span class="inline-block w-2 h-2 rounded-full align-middle" title="' + escapeHtml(mk) + '" style="background:' + corMarca(mk) + ';"></span>' : '') +
+            (g.pecas ? '<div class="text-label-sm text-on-surface-variant font-normal">Conjunto: ' + escapeHtml(g.pecas) + '</div>' : '') +
+            (g.viaKit ? '<div class="text-label-sm text-on-surface-variant font-normal">' + g.viaKit + ' dentro de conjuntos</div>' : '') + '</td>' +
+          '<td class="py-2 px-3">' + (g.cor ? '<span class="inline-flex items-center gap-1.5">' + corDotHtml(g.cor) + escapeHtml(g.cor) + '</span>' : '<span class="text-on-surface-variant">—</span>') + '</td>' +
+          '<td class="py-2 px-3 text-right font-bold">' + g.q + '</td>' +
+          '<td class="py-2 px-3 text-right">' + fmtMoney(g.v) + '</td>' +
+          '<td class="py-2 px-3 text-right text-on-surface-variant">' + g.n + '</td></tr>';
+      }).join('') +
+      '</tbody><tfoot><tr class="border-t border-white/[0.1] font-semibold text-body-sm"><td class="py-2 px-3" colspan="2">Total (' + D.lista.length + (D.lista.length === 1 ? ' item' : ' itens') + ')</td><td class="py-2 px-3 text-right">' + D.totQ + '</td><td class="py-2 px-3 text-right">' + fmtMoney(D.totV) + '</td><td class="py-2 px-3 text-right">' + D.vendas.length + '</td></tr></tfoot></table></div>';
+    html += '<details class="mt-3"><summary class="cursor-pointer text-label-md text-secondary font-semibold">Ver as vendas recebidas (' + D.vendas.length + ')</summary><div class="flex flex-col gap-1.5 mt-2">' +
+      D.vendas.map(function(x){
+        var c = calcPedido(x.p);
+        return '<div class="flex flex-wrap items-center justify-between gap-2 text-body-sm rounded-lg px-3 py-2" style="background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">' +
+          '<span><b>#VD-' + x.p.id + '</b> · ' + escapeHtml(x.p.cliente || '') + ' <span class="text-on-surface-variant">· ' + escapeHtml(resumoItens(x.p).join(', ')) + '</span></span>' +
+          '<span class="flex items-center gap-2">' + (x.l.conta ? contaBadgeHtml(x.l) : '') + '<b>' + fmtMoney(c.valorTotal + (Number(x.p.frete) || 0)) + '</b></span></div>';
+      }).join('') + '</div></details>' + avisoPend;
+    body.innerHTML = html;
+  }
+  function sdTexto(){
+    var D = sdDados(sdDia);
+    var L = ['*Produtos que saíram — ' + sdTitulo(sdDia) + '*', '(vendas com entrada no caixa' + (sdModo === 'peca' ? ', conjuntos por peça' : '') + ')', ''];
+    D.lista.forEach(function(g){ L.push('• ' + g.q + '× ' + g.produto + (g.cor ? ' (' + g.cor + ')' : '') + ' — ' + fmtMoney(g.v)); });
+    L.push('');
+    L.push('Total: ' + D.totQ + ' unidades · ' + fmtMoney(D.totV) + ' em produtos · ' + D.vendas.length + (D.vendas.length === 1 ? ' venda' : ' vendas'));
+    L.push('Vendas: ' + D.vendas.map(function(x){ return '#VD-' + x.p.id + ' ' + x.p.cliente; }).join(', '));
+    return L.join('\n');
+  }
+  function sdIr(dia){ if (dia){ sdDia = dia; renderSaidasDia(); } }
+  document.getElementById('cx-sd-dia').addEventListener('change', function(){ sdIr(this.value); });
+  document.getElementById('cx-sd-ant').addEventListener('click', function(){ sdIr(addDays(sdDia || todayISO(), -1)); });
+  document.getElementById('cx-sd-prox').addEventListener('click', function(){ sdIr(addDays(sdDia || todayISO(), 1)); });
+  document.getElementById('cx-sd-ontem').addEventListener('click', function(){ sdIr(addDays(todayISO(), -1)); });
+  document.getElementById('cx-sd-hoje').addEventListener('click', function(){ sdIr(todayISO()); });
+  document.getElementById('cx-sd-tab-venda').addEventListener('click', function(){ sdModo = 'venda'; renderSaidasDia(); });
+  document.getElementById('cx-sd-tab-peca').addEventListener('click', function(){ sdModo = 'peca'; renderSaidasDia(); });
+  document.getElementById('cx-sd-copiar').addEventListener('click', function(){
+    if (!sdDados(sdDia || addDays(todayISO(), -1)).vendas.length){ toast('Nenhuma venda recebida neste dia para copiar.'); return; }
+    copiarTexto(sdTexto(), 'Lista copiada.');
+  });
+
   function renderCaixa(){
     fillCaixaMesFilter();
+    renderSaidasDia();
     renderCaixaChart();
     var periodoTipo = document.getElementById('filtro-caixa-periodo').value;
     document.getElementById('filtro-caixa-mes-wrap').style.display = (periodoTipo === 'mes') ? '' : 'none';

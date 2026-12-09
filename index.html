@@ -1156,7 +1156,7 @@
 <div class="p-stack-md border-b border-outline-variant flex flex-col sm:flex-row justify-between sm:items-center gap-3">
 <div>
 <h2 class="text-body-lg font-body-lg font-semibold text-primary flex items-center gap-2"><span class="material-symbols-outlined text-solar-gold text-[22px]">sell</span>Vendas por marca</h2>
-<p class="text-label-sm text-on-surface-variant mt-1">Quanto cada marca vendeu, pela marca de cada produto. Vendas canceladas não entram. Uma venda com produtos das duas marcas conta para as duas (cada uma com os seus itens).</p>
+<p class="text-label-sm text-on-surface-variant mt-1">Quanto cada marca vendeu, pela marca de cada produto. Vendas canceladas não entram. Uma venda com produtos das duas marcas conta para as duas (cada uma com os seus itens). Conjuntos contam pelas peças que os compõem.</p>
 </div>
 <div class="flex flex-wrap items-center gap-2">
 <select class="filter-select" id="rm-periodo" style="padding:6px 30px 6px 12px;font-size:12px;">
@@ -2475,7 +2475,8 @@
   var prodMarcaFiltro = '';
   function renderFiltroMarcaProdutos(){
     var cont = {}, sem = 0;
-    state.produtos.forEach(function(p){ if (p.marca) cont[p.marca] = (cont[p.marca] || 0) + 1; else sem++; });
+    var conj = 0;
+    state.produtos.forEach(function(p){ if (kitPorProdutoNome(p.nome)) conj++; else if (p.marca) cont[p.marca] = (cont[p.marca] || 0) + 1; else sem++; });
     if (prodMarcaFiltro === MARCA_SEM && !sem) prodMarcaFiltro = '';
     function chip(val, rot, n, cor){
       var on = prodMarcaFiltro === val;
@@ -2486,6 +2487,7 @@
       '<span class="text-label-sm text-on-surface-variant mr-1">Marca:</span>' +
       chip('', 'Todas', state.produtos.length) +
       marcasLista().map(function(m){ return chip(m, m, cont[m] || 0, corMarca(m)); }).join('') +
+      (conj ? chip('__conj__', 'Conjuntos', conj, '#94a3b8') : '') +
       (sem ? chip(MARCA_SEM, 'Sem marca', sem, '#64748b') : '') +
       (sem ? '<span class="text-label-sm ml-1" style="color:#fbbf24;">' + sem + (sem === 1 ? ' produto ainda sem marca' : ' produtos ainda sem marca') + ' — toque na marca dentro do card para classificar.</span>' : '');
   }
@@ -2500,7 +2502,7 @@
     var custo = Number(document.getElementById('produto-custo').value) || 0;
     var marcaSel = document.getElementById('produto-marca').value;
     if (!nome) return;
-    if (!marcaSel || marcaSel === '__nova__'){ toast('Escolha a marca do produto.'); document.getElementById('produto-marca').focus(); return; }
+    if ((!marcaSel || marcaSel === '__nova__') && !kitPorProdutoNome(nome)){ toast('Escolha a marca do produto.'); document.getElementById('produto-marca').focus(); return; }
     var marca = marcaSel === MARCA_SEM ? '' : marcaSel;
     if (id){
       var p = state.produtos.find(function(x){ return x.id == id; });
@@ -2524,7 +2526,8 @@
   document.getElementById('btn-novo-produto').addEventListener('click', function(){
     document.getElementById('produto-id').value = '';
     formProduto.reset();
-    preencherSelectMarca(document.getElementById('produto-marca'), (prodMarcaFiltro && prodMarcaFiltro !== MARCA_SEM) ? prodMarcaFiltro : '');
+    preencherSelectMarca(document.getElementById('produto-marca'), (prodMarcaFiltro && prodMarcaFiltro !== MARCA_SEM && prodMarcaFiltro !== '__conj__') ? prodMarcaFiltro : '');
+    document.getElementById('produto-marca').required = true;
     document.getElementById('produto-form-title').textContent = 'Adicionar Produto';
     document.getElementById('produto-submit-btn').textContent = 'Salvar Produto';
     openModal('modal-produto');
@@ -2536,6 +2539,7 @@
     document.getElementById('produto-nome').value = p.nome;
     document.getElementById('produto-custo').value = p.custo;
     preencherSelectMarca(document.getElementById('produto-marca'), p.marca || '');
+    document.getElementById('produto-marca').required = !kitPorProdutoNome(p.nome);
     document.getElementById('produto-form-title').textContent = 'Editar Produto';
     document.getElementById('produto-submit-btn').textContent = 'Salvar alterações';
     openModal('modal-produto');
@@ -2560,8 +2564,9 @@
     renderFiltroMarcaProdutos();
     var list = state.produtos.filter(function(p){
       if (p.nome.toLowerCase().indexOf(busca) === -1) return false;
-      if (prodMarcaFiltro === MARCA_SEM) return !p.marca;
-      return !prodMarcaFiltro || p.marca === prodMarcaFiltro;
+      if (prodMarcaFiltro === MARCA_SEM) return !p.marca && !kitPorProdutoNome(p.nome);
+      if (prodMarcaFiltro === '__conj__') return !!kitPorProdutoNome(p.nome);
+      return !prodMarcaFiltro || (p.marca === prodMarcaFiltro && !kitPorProdutoNome(p.nome));
     }).slice().sort(function(a,b){ return a.nome.localeCompare(b.nome); });
 
     var agg = {};
@@ -2585,7 +2590,9 @@
         '<div class="product-details p-4">' +
           '<div class="product-info">' +
             '<h3 class="text-body-md font-body-md font-semibold text-on-background line-clamp-1">' + escapeHtml(p.nome) + '</h3>' +
-            (p.marca
+            (kitPorProdutoNome(p.nome)
+              ? '<div class="mt-1"><span class="cx-badge" style="--c:#94a3b8;" title="Nos relatórios de marca, o conjunto conta pelas peças que o compõem"><span class="material-symbols-outlined text-[14px]">category</span>Conjunto · marca pelas peças</span></div>'
+              : p.marca
               ? '<div class="mt-1">' + marcaChipHtml(p.marca) + '</div>'
               : '<div class="mt-2 flex flex-wrap items-center gap-1.5"><span class="text-label-sm" style="color:#fbbf24;">Marca:</span>' +
                   marcasLista().map(function(m){ return '<button type="button" class="mr-mover" style="--c:' + corMarca(m) + ';width:auto;padding:0 9px;height:24px;" onclick="AGV.setMarcaProduto(' + p.id + ', \'' + escapeHtml(m) + '\')">' + escapeHtml(m) + '</button>'; }).join('') +
@@ -7268,23 +7275,53 @@
         var q = Number(it.quantidade) || 0, vu = Number(it.valorUnitario) || 0;
         var cu = (it.custoUnitario === undefined || it.custoUnitario === null) ? custoDoProduto(it.produto) : Number(it.custoUnitario);
         var fat = q * vu;
-        cb(p, it, { q: q, fat: fat, lucro: fat - q * cu - (valorPedido > 0 ? gastos * fat / valorPedido : 0), marca: marcaDoProduto(it.produto) });
+        var lucro = fat - q * cu - (valorPedido > 0 ? gastos * fat / valorPedido : 0);
+        var kit = kitPorProdutoNome(it.produto);
+        var comps = kit ? (kit.componentes || []).filter(function(c){ return c.produto && Number(c.quantidade) > 0; }) : [];
+        if (!comps.length){
+          cb(p, it, { q: q, fat: fat, lucro: lucro, marca: marcaDoProduto(it.produto) });
+          return;
+        }
+        // conjunto: conta pelas peças que o compõem; valor e lucro divididos pelo custo de cada peça
+        var pesos = comps.map(function(c){ return (Number(c.quantidade) || 0) * (Number(custoDoProduto(c.produto)) || 0); });
+        var somaPesos = pesos.reduce(function(a, b){ return a + b; }, 0);
+        if (!(somaPesos > 0)){
+          pesos = comps.map(function(c){ return Number(c.quantidade) || 0; });
+          somaPesos = pesos.reduce(function(a, b){ return a + b; }, 0) || 1;
+        }
+        comps.forEach(function(c, i){
+          var parte = pesos[i] / somaPesos, cp = produtoByNome(c.produto);
+          cb(p, { produto: c.produto, cor: it.cor, kit: it.produto }, {
+            q: q * (Number(c.quantidade) || 0), fat: fat * parte, lucro: lucro * parte,
+            marca: (cp && cp.marca) || '', kit: it.produto, qKit: q
+          });
+        });
       });
     });
   }
   function agregarMarcas(ini, fim){
-    var mapa = {}, tot = { fat: 0, qtd: 0, lucro: 0, pedidos: {} };
+    var mapa = {}, tot = { fat: 0, qtd: 0, lucro: 0, pedidos: {} }, kits = {};
     itensVendidosEntre(ini, fim, function(p, it, v){
-      var g = mapa[v.marca] || (mapa[v.marca] = { marca: v.marca, fat: 0, qtd: 0, lucro: 0, pedidos: {}, prods: {} });
+      var g = mapa[v.marca] || (mapa[v.marca] = { marca: v.marca, fat: 0, qtd: 0, lucro: 0, pedidos: {}, prods: {}, qKit: 0, fatKit: 0 });
       g.fat += v.fat; g.qtd += v.q; g.lucro += v.lucro; g.pedidos[p.id] = 1;
       var nome = (it.produto || '').trim() || 'Sem nome';
-      var pr = g.prods[nome] || (g.prods[nome] = { nome: nome, qtd: 0, fat: 0 });
+      var pr = g.prods[nome] || (g.prods[nome] = { nome: nome, qtd: 0, fat: 0, qKit: 0 });
       pr.qtd += v.q; pr.fat += v.fat;
+      if (v.kit){
+        g.qKit += v.q; g.fatKit += v.fat; pr.qKit += v.q;
+        var k = kits[v.kit] || (kits[v.kit] = { nome: v.kit, vendas: {}, qtd: 0, fat: 0, porMarca: {}, pecas: {} });
+        var chave = p.id + '|' + v.kit + '|' + (it.cor || '');
+        if (!k.vendas[chave]){ k.vendas[chave] = 1; k.qtd += v.qKit; }
+        k.fat += v.fat;
+        k.porMarca[v.marca] = (k.porMarca[v.marca] || 0) + v.fat;
+        var pc = k.pecas[nome] || (k.pecas[nome] = { nome: nome, marca: v.marca, qtd: 0 });
+        pc.qtd += v.q;
+      }
       tot.fat += v.fat; tot.qtd += v.q; tot.lucro += v.lucro; tot.pedidos[p.id] = 1;
     });
     Object.keys(mapa).forEach(function(k){ mapa[k].n = Object.keys(mapa[k].pedidos).length; });
     tot.n = Object.keys(tot.pedidos).length;
-    return { mapa: mapa, tot: tot };
+    return { mapa: mapa, tot: tot, kits: Object.keys(kits).map(function(k){ return kits[k]; }).sort(function(a, b){ return b.fat - a.fat; }) };
   }
   function rmVariacao(atual, antes){
     if (!antes) return atual > 0 ? '<span class="text-label-sm" style="color:#34d399;">novo</span>' : '';
@@ -7304,7 +7341,7 @@
     if (!body) return;
     var D = rmDados(), j = D.j, r = D.r, prev = D.prev;
     var vazio = { fat: 0, qtd: 0, lucro: 0, n: 0, prods: {} };
-    var semMarcaProd = state.produtos.filter(function(p){ return !p.marca; }).length;
+    var semMarcaProd = state.produtos.filter(function(p){ return !p.marca && !kitPorProdutoNome(p.nome); }).length;
     var html = '';
     if (semMarcaProd){
       html += '<div class="rounded-lg p-3 mb-4 flex flex-col sm:flex-row sm:items-center gap-2 justify-between" style="background:rgba(245,179,1,0.08);border:1px solid rgba(245,179,1,0.35);">' +
@@ -7322,9 +7359,28 @@
         '<div class="rl-bar" style="margin:4px 0 2px;"><i style="width:' + Math.max(1, Math.round(pct)) + '%;background:' + corMarca(m) + ';"></i></div>' +
         '<span class="cx-conta-det"><b style="color:#e2e8f0;">' + pct.toFixed(1) + '%</b> do faturamento · ' + g.qtd + (g.qtd === 1 ? ' unidade' : ' unidades') + ' · ' + g.n + (g.n === 1 ? ' venda' : ' vendas') + '</span>' +
         '<span class="cx-conta-det">Lucro: <span class="' + (g.lucro >= 0 ? 'e' : 's') + '">' + fmtMoney(g.lucro) + '</span>' + (g.qtd ? ' · média ' + fmtMoney(g.fat / g.qtd) + '/un.' : '') + (ga ? ' · antes: ' + fmtMoney(ga.fat) : '') + '</span>' +
-        (top.length ? '<div class="mt-2 pt-2 border-t border-white/[0.06] flex flex-col gap-1">' + top.map(function(t, i){ return '<div class="flex justify-between gap-2 text-label-sm"><span class="truncate text-on-surface-variant"><span class="rl-pos">' + (i + 1) + '</span>' + escapeHtml(t.nome) + '</span><span class="shrink-0 text-on-surface">' + t.qtd + ' un. · ' + fmtMoney(t.fat) + '</span></div>'; }).join('') + '</div>' : '') +
+        (g.qKit ? '<span class="cx-conta-det"><span class="material-symbols-outlined align-middle" style="font-size:13px;color:' + corMarca(m) + ';">category</span> inclui ' + g.qKit + (g.qKit === 1 ? ' peça vinda' : ' peças vindas') + ' de conjuntos (' + fmtMoney(g.fatKit) + ')</span>' : '') +
+        (top.length ? '<div class="mt-2 pt-2 border-t border-white/[0.06] flex flex-col gap-1">' + top.map(function(t, i){ return '<div class="flex justify-between gap-2 text-label-sm"><span class="truncate text-on-surface-variant"><span class="rl-pos">' + (i + 1) + '</span>' + escapeHtml(t.nome) + (t.qKit ? ' <span title="unidades que saíram dentro de conjuntos" style="color:' + corMarca(m) + ';">(' + t.qKit + ' em conjunto)</span>' : '') + '</span><span class="shrink-0 text-on-surface">' + t.qtd + ' un. · ' + fmtMoney(t.fat) + '</span></div>'; }).join('') + '</div>' : '') +
       '</div>';
     }).join('') + '</div>';
+
+    if (r.kits.length){
+      html += '<h3 class="text-body-md font-semibold text-on-surface mb-1">Conjuntos vendidos no período</h3>' +
+        '<p class="text-label-sm text-on-surface-variant mb-2">Cada conjunto foi desmontado nas peças que o compõem: as peças contam na marca delas, e o valor do conjunto é dividido entre as peças proporcionalmente ao custo de cada uma.</p>' +
+        '<div class="overflow-x-auto mb-5"><table class="w-full text-left border-collapse min-w-[640px]"><thead><tr class="font-label-caps text-[10px] text-on-surface-variant uppercase tracking-wider">' +
+        '<th class="py-2 px-3 font-semibold">Conjunto</th><th class="py-2 px-3 font-semibold text-right">Vendidos</th><th class="py-2 px-3 font-semibold text-right">Valor</th><th class="py-2 px-3 font-semibold">Peças (total saído)</th><th class="py-2 px-3 font-semibold" style="width:24%;">Valor por marca</th></tr></thead><tbody class="text-body-sm">' +
+        r.kits.map(function(k){
+          var pecas = Object.keys(k.pecas).map(function(n){ return k.pecas[n]; });
+          var marcasK = Object.keys(k.porMarca);
+          return '<tr class="border-t border-white/[0.05]"><td class="py-2 px-3 font-medium">' + escapeHtml(k.nome) + '</td>' +
+            '<td class="py-2 px-3 text-right font-semibold">' + k.qtd + '</td>' +
+            '<td class="py-2 px-3 text-right">' + fmtMoney(k.fat) + '</td>' +
+            '<td class="py-2 px-3"><div class="flex flex-col gap-0.5">' + pecas.map(function(pc){ return '<span class="inline-flex items-center gap-1.5 text-label-sm"><span class="w-2 h-2 rounded-full inline-block shrink-0" style="background:' + corMarca(pc.marca) + ';"></span>' + pc.qtd + '× ' + escapeHtml(pc.nome) + ' <span class="text-on-surface-variant">(' + escapeHtml(pc.marca || 'sem marca') + ')</span></span>'; }).join('') + '</div></td>' +
+            '<td class="py-2 px-3"><div style="display:flex;height:10px;border-radius:9999px;overflow:hidden;background:rgba(255,255,255,0.06);">' +
+              marcasK.map(function(mm){ return '<i title="' + escapeHtml(mm || 'Sem marca') + '" style="display:block;width:' + (k.fat ? k.porMarca[mm] / k.fat * 100 : 0) + '%;background:' + corMarca(mm) + ';"></i>'; }).join('') + '</div>' +
+              '<div class="text-label-sm text-on-surface-variant mt-1">' + marcasK.map(function(mm){ return escapeHtml(mm || 'Sem marca') + ' ' + fmtMoney(k.porMarca[mm]); }).join(' · ') + '</div></td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
 
     // evolução mensal (últimos 6 meses)
     var meses = [], mk = monthKey(todayISO());

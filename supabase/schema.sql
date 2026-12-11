@@ -75,7 +75,7 @@ create policy membros_dono_remove on public.membros
   for delete to authenticated using (public.eh_dono() and user_id <> auth.uid());
 
 -- ---------- 5) Dados do negócio ----------
--- Uma linha por registro. colecao: produtos | pedidos | caixa | kits | estoque_dia | rotas_dia | meta_vendas | meta
+-- Uma linha por registro. colecao: produtos | pedidos | caixa | kits | estoque_dia | rotas_dia | contas_pagar | meta_vendas | meta
 create table if not exists public.registros (
   colecao       text        not null,
   id            text        not null,
@@ -110,19 +110,19 @@ drop policy if exists registros_ver     on public.registros;
 drop policy if exists registros_inserir on public.registros;
 drop policy if exists registros_mudar   on public.registros;
 
--- Membros ativos veem tudo, exceto o Caixa, que é só do dono.
+-- Membros ativos veem tudo, exceto o Caixa e as Contas a Pagar, que são só do dono.
 create policy registros_ver on public.registros
   for select to authenticated
-  using (public.eh_membro() and (colecao <> 'caixa' or public.eh_dono()));
+  using (public.eh_membro() and (colecao not in ('caixa', 'contas_pagar') or public.eh_dono()));
 
 create policy registros_inserir on public.registros
   for insert to authenticated
-  with check (public.eh_membro() and (colecao <> 'caixa' or public.eh_dono()));
+  with check (public.eh_membro() and (colecao not in ('caixa', 'contas_pagar') or public.eh_dono()));
 
 create policy registros_mudar on public.registros
   for update to authenticated
-  using (public.eh_membro() and (colecao <> 'caixa' or public.eh_dono()))
-  with check (public.eh_membro() and (colecao <> 'caixa' or public.eh_dono()));
+  using (public.eh_membro() and (colecao not in ('caixa', 'contas_pagar') or public.eh_dono()))
+  with check (public.eh_membro() and (colecao not in ('caixa', 'contas_pagar') or public.eh_dono()));
 
 -- Sem política de DELETE: ninguém apaga de verdade pelo app (exclusões viram "removido = true").
 

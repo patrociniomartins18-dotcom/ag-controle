@@ -2270,8 +2270,21 @@
     return '<div class="flex items-center gap-1.5 mt-1">' + partes.join('<span class="text-outline-variant">&middot;</span>') + '</div>';
   }
 
+  var _idxNomes = null;
+  function limparIdxNomes(){ _idxNomes = null; }
+  function chaveNome(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  function idxNomes(){
+    if (_idxNomes) return _idxNomes;
+    var ix = { prod: {}, kit: {} };
+    state.produtos.forEach(function(p){ var k = chaveNome(p.nome); if (k && !ix.prod[k]) ix.prod[k] = p; });
+    state.kits.forEach(function(x){ var k = chaveNome(x.produtoKit); if (k && !ix.kit[k]) ix.kit[k] = x; });
+    return (_idxNomes = ix);
+  }
   function produtoByNome(nome){
-    return state.produtos.find(function(p){ return p.nome === nome; });
+    var p = state.produtos.find(function(x){ return x.nome === nome; });
+    if (p || !nome) return p;
+    var k = chaveNome(nome), q = idxNomes().prod[k];
+    return (q && chaveNome(q.nome) === k && state.produtos.indexOf(q) !== -1) ? q : undefined;
   }
   function custoDoProduto(nome){
     var p = produtoByNome(nome);
@@ -2581,17 +2594,53 @@
     var i = marcasLista().indexOf(m);
     return extra[(i < 0 ? 0 : i) % extra.length];
   }
+  function marcaPeloNome(nome){
+    var n = ' ' + chaveNome(nome).replace(/[^a-z0-9]+/g, ' ').trim() + ' ', junto = n.replace(/ /g, '');
+    if (!junto) return '';
+    var achadas = marcasLista().filter(function(m){
+      var mk = chaveNome(m).replace(/[^a-z0-9]+/g, ' ').trim();
+      return mk && (n.indexOf(' ' + mk + ' ') !== -1 || (mk.indexOf(' ') !== -1 && junto.indexOf(mk.replace(/ /g, '')) !== -1));
+    });
+    return achadas.length === 1 ? achadas[0] : '';
+  }
+  function marcaAssociada(nome){
+    var m = (state.meta.marcaPorNome || {})[chaveNome(nome)];
+    return m || '';
+  }
   function marcaDoProduto(nome){
     var p = produtoByNome(nome);
     if (p && p.marca) return p.marca;
     var kit = kitPorProdutoNome(nome);
     if (kit){
       var set = {};
-      (kit.componentes || []).forEach(function(c){ var cp = produtoByNome(c.produto); set[(cp && cp.marca) || ''] = 1; });
+      (kit.componentes || []).forEach(function(c){ var cp = produtoByNome(c.produto); set[(cp && cp.marca) || marcaAssociada(c.produto) || marcaPeloNome(c.produto)] = 1; });
       var ks = Object.keys(set);
       if (ks.length === 1 && ks[0]) return ks[0];
+      return marcaAssociada(nome);
     }
-    return '';
+    return marcaAssociada(nome) || marcaPeloNome(nome);
+  }
+  function definirMarcaVendida(nome, marca){
+    var p = produtoByNome(nome);
+    if (p && !kitPorProdutoNome(p.nome)){
+      p.marca = marca;
+      if (state.meta.marcaPorNome) delete state.meta.marcaPorNome[chaveNome(nome)];
+    } else {
+      var m = Object.assign({}, state.meta.marcaPorNome || {});
+      m[chaveNome(nome)] = marca;
+      state.meta.marcaPorNome = m;
+    }
+    persistAll();
+    renderAll();
+    toast('"' + nome + '" agora conta como ' + marca + '.');
+  }
+  function removerAssociacaoMarca(chave){
+    var m = Object.assign({}, state.meta.marcaPorNome || {});
+    delete m[chave];
+    state.meta.marcaPorNome = m;
+    persistAll();
+    renderAll();
+    toast('Associação removida.');
   }
   function marcaChipHtml(m){
     return '<span class="cx-badge" style="--c:' + corMarca(m) + ';"><i></i>' + escapeHtml(m || 'Sem marca') + '</span>';
@@ -2896,7 +2945,10 @@
 
   /* ---------------- KITS (CONJUNTOS) ---------------- */
   function kitPorProdutoNome(nome){
-    return state.kits.find(function(k){ return k.produtoKit === nome; });
+    var kit = state.kits.find(function(k){ return k.produtoKit === nome; });
+    if (kit || !nome) return kit;
+    var k = chaveNome(nome), q = idxNomes().kit[k];
+    return (q && chaveNome(q.produtoKit) === k && state.kits.indexOf(q) !== -1) ? q : undefined;
   }
   function renderKits(){
     var container = document.getElementById('kits-lista');
@@ -8023,7 +8075,7 @@
           return;
         }
         // conjunto: conta pelas peças que o compõem; valor e lucro divididos pelo custo de cada peça
-        var pesos = comps.map(function(c){ return (Number(c.quantidade) || 0) * (Number(custoDoProduto(c.produto)) || 0); });
+        var pesos = comps.map(function(c){ var cp0 = produtoByNome(c.produto); return (Number(c.quantidade) || 0) * (Number(cp0 && cp0.custo) || 0); });
         var somaPesos = pesos.reduce(function(a, b){ return a + b; }, 0);
         if (!(somaPesos > 0)){
           pesos = comps.map(function(c){ return Number(c.quantidade) || 0; });
@@ -8033,7 +8085,7 @@
           var parte = pesos[i] / somaPesos, cp = produtoByNome(c.produto);
           cb(p, { produto: c.produto, cor: it.cor, kit: it.produto }, {
             q: q * (Number(c.quantidade) || 0), fat: fat * parte, lucro: lucro * parte,
-            marca: (cp && cp.marca) || '', kit: it.produto, qKit: q
+            marca: marcaDoProduto(c.produto), kit: it.produto, qKit: q
           });
         });
       });
@@ -8044,7 +8096,7 @@
     itensVendidosEntre(ini, fim, function(p, it, v){
       var g = mapa[v.marca] || (mapa[v.marca] = { marca: v.marca, fat: 0, qtd: 0, lucro: 0, pedidos: {}, prods: {}, qKit: 0, fatKit: 0 });
       g.fat += v.fat; g.qtd += v.q; g.lucro += v.lucro; g.pedidos[p.id] = 1;
-      var nome = (it.produto || '').trim() || 'Sem nome';
+      var cadP = produtoByNome(it.produto), nome = (cadP ? cadP.nome : (it.produto || '').trim()) || 'Sem nome';
       var pr = g.prods[nome] || (g.prods[nome] = { nome: nome, qtd: 0, fat: 0, qKit: 0 });
       pr.qtd += v.q; pr.fat += v.fat;
       if (v.kit){
@@ -8092,7 +8144,9 @@
     html += '<div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 mb-5">' + D.marcas.map(function(m){
       var g = r.mapa[m] || vazio, ga = prev ? (prev.mapa[m] || vazio) : null;
       var pct = r.tot.fat > 0 ? g.fat / r.tot.fat * 100 : 0;
-      var top = Object.keys(g.prods).map(function(k){ return g.prods[k]; }).sort(function(a, b){ return b.fat - a.fat; }).slice(0, 3);
+      var todos = Object.keys(g.prods).map(function(k){ return g.prods[k]; }).sort(function(a, b){ return b.qtd - a.qtd || b.fat - a.fat; });
+      var top = todos.slice(0, 5), resto = todos.slice(5);
+      function linhaProd(t, i){ return '<div class="flex justify-between gap-2 text-label-sm"><span class="truncate text-on-surface-variant"><span class="rl-pos">' + (i + 1) + '</span>' + escapeHtml(t.nome) + (t.qKit ? ' <span title="unidades que saíram dentro de conjuntos" style="color:' + corMarca(m) + ';">(' + t.qKit + ' em conjunto)</span>' : '') + '</span><span class="shrink-0 text-on-surface">' + t.qtd + ' un. · ' + fmtMoney(t.fat) + '</span></div>'; }
       return '<div class="cx-conta" style="--c:' + corMarca(m) + ';cursor:default;transform:none;">' +
         '<span class="cx-conta-nome"><span class="material-symbols-outlined">sell</span>' + escapeHtml(m || 'Sem marca') + '<span class="ml-auto">' + (ga ? rmVariacao(g.fat, ga.fat) : '') + '</span></span>' +
         '<span class="cx-conta-saldo">' + fmtMoney(g.fat) + '</span>' +
@@ -8100,9 +8154,34 @@
         '<span class="cx-conta-det"><b style="color:#e2e8f0;">' + pct.toFixed(1) + '%</b> do faturamento · ' + g.qtd + (g.qtd === 1 ? ' unidade' : ' unidades') + ' · ' + g.n + (g.n === 1 ? ' venda' : ' vendas') + '</span>' +
         '<span class="cx-conta-det">Lucro: <span class="' + (g.lucro >= 0 ? 'e' : 's') + '">' + fmtMoney(g.lucro) + '</span>' + (g.qtd ? ' · média ' + fmtMoney(g.fat / g.qtd) + '/un.' : '') + (ga ? ' · antes: ' + fmtMoney(ga.fat) : '') + '</span>' +
         (g.qKit ? '<span class="cx-conta-det"><span class="material-symbols-outlined align-middle" style="font-size:13px;color:' + corMarca(m) + ';">category</span> inclui ' + g.qKit + (g.qKit === 1 ? ' peça vinda' : ' peças vindas') + ' de conjuntos (' + fmtMoney(g.fatKit) + ')</span>' : '') +
-        (top.length ? '<div class="mt-2 pt-2 border-t border-white/[0.06] flex flex-col gap-1">' + top.map(function(t, i){ return '<div class="flex justify-between gap-2 text-label-sm"><span class="truncate text-on-surface-variant"><span class="rl-pos">' + (i + 1) + '</span>' + escapeHtml(t.nome) + (t.qKit ? ' <span title="unidades que saíram dentro de conjuntos" style="color:' + corMarca(m) + ';">(' + t.qKit + ' em conjunto)</span>' : '') + '</span><span class="shrink-0 text-on-surface">' + t.qtd + ' un. · ' + fmtMoney(t.fat) + '</span></div>'; }).join('') + '</div>' : '') +
+        (top.length ? '<div class="mt-2 pt-2 border-t border-white/[0.06] flex flex-col gap-1">' + top.map(linhaProd).join('') +
+          (resto.length ? '<details class="rm-mais"><summary class="text-label-sm font-semibold cursor-pointer" style="color:' + corMarca(m) + ';">Ver todos os ' + todos.length + ' produtos</summary><div class="flex flex-col gap-1 mt-1">' + resto.map(function(t, i){ return linhaProd(t, i + 5); }).join('') + '</div></details>' : '') +
+        '</div>' : '') +
       '</div>';
     }).join('') + '</div>';
+
+    var gSem = r.mapa[''];
+    if (gSem){
+      var itensSem = Object.keys(gSem.prods).map(function(k){ return gSem.prods[k]; }).sort(function(a, b){ return b.qtd - a.qtd || b.fat - a.fat; });
+      html += '<div class="rounded-xl p-4 mb-5" style="background:rgba(245,179,1,0.05);border:1px solid rgba(245,179,1,0.3);">' +
+        '<h3 class="text-body-md font-semibold text-on-surface flex items-center gap-2 mb-1"><span class="material-symbols-outlined text-[20px]" style="color:#fbbf24;">help</span>Vendido sem marca no período — ' + fmtMoney(gSem.fat) + ' · ' + gSem.qtd + ' un.</h3>' +
+        '<p class="text-label-sm text-on-surface-variant mb-3">O app não achou a marca destes itens (nome diferente do cadastro, produto apagado ou sem marca). Toque na marca certa de cada um: ele passa para a marca escolhida, agora e nas próximas vendas com esse nome.</p>' +
+        '<div class="flex flex-col gap-2">' + itensSem.map(function(t){
+          var p = produtoByNome(t.nome), motivo = p ? (kitPorProdutoNome(p.nome) ? 'conjunto sem peças cadastradas' : 'produto cadastrado sem marca') : 'nome não encontrado no cadastro de produtos';
+          return '<div class="flex flex-col sm:flex-row sm:items-center gap-2 justify-between p-2.5 rounded-lg bg-white/[0.03] border border-white/[0.06]">' +
+            '<div class="min-w-0"><div class="text-body-sm font-semibold text-on-surface truncate">' + escapeHtml(t.nome) + '</div>' +
+              '<div class="text-label-sm text-on-surface-variant">' + t.qtd + ' un. · ' + fmtMoney(t.fat) + ' · ' + motivo + '</div></div>' +
+            '<div class="flex flex-wrap gap-1.5 shrink-0">' + marcasLista().map(function(mm){
+              return '<button type="button" class="status-pill" style="cursor:pointer;" data-rm-nome="' + escapeHtml(t.nome) + '" data-rm-marca="' + escapeHtml(mm) + '"><span class="w-2 h-2 rounded-full inline-block" style="background:' + corMarca(mm) + ';"></span>' + escapeHtml(mm) + '</button>';
+            }).join('') + '</div></div>';
+        }).join('') + '</div></div>';
+    }
+    var assoc = state.meta.marcaPorNome || {}, assocK = Object.keys(assoc);
+    if (assocK.length){
+      html += '<details class="mb-5"><summary class="text-label-sm text-on-surface-variant cursor-pointer">Nomes de produtos associados a uma marca manualmente (' + assocK.length + ')</summary><div class="flex flex-wrap gap-1.5 mt-2">' +
+        assocK.sort().map(function(k){ return '<span class="status-pill"><span class="w-2 h-2 rounded-full inline-block" style="background:' + corMarca(assoc[k]) + ';"></span>' + escapeHtml(k) + ' → ' + escapeHtml(assoc[k]) + ' <button type="button" title="Remover associação" data-rm-desassociar="' + escapeHtml(k) + '" style="margin-left:4px;opacity:.7;">✕</button></span>'; }).join('') +
+        '</div></details>';
+    }
 
     if (r.kits.length){
       html += '<h3 class="text-body-md font-semibold text-on-surface mb-1">Conjuntos vendidos no período</h3>' +
@@ -8145,6 +8224,12 @@
     body.innerHTML = html;
   }
   document.getElementById('rm-periodo').addEventListener('change', function(){ rmPeriodo = this.value; renderRelatorioMarcas(); });
+  document.getElementById('rm-body').addEventListener('click', function(e){
+    var b = e.target.closest('[data-rm-marca]');
+    if (b){ definirMarcaVendida(b.dataset.rmNome, b.dataset.rmMarca); return; }
+    var d = e.target.closest('[data-rm-desassociar]');
+    if (d && confirm('Remover a associação de "' + d.dataset.rmDesassociar + '"? As vendas com esse nome voltam para "Sem marca".')) removerAssociacaoMarca(d.dataset.rmDesassociar);
+  });
   document.getElementById('rm-csv').addEventListener('click', function(){
     var D = rmDados(), L = [['Marca', 'Periodo', 'Faturamento', 'Unidades', 'Vendas', 'Lucro', '% do faturamento'].join(';')];
     D.marcas.forEach(function(m){
@@ -8329,6 +8414,7 @@
     else if (state[c.chave]) delete state[c.chave][id];
   }
   function persistLocal(){
+    limparIdxNomes();
     save(LS.produtos, state.produtos);
     save(LS.pedidos, state.pedidos);
     save(LS.caixa, state.caixa);
@@ -8830,6 +8916,7 @@
 
   /* ---------------- RENDER ALL ---------------- */
   function renderAll(){
+    limparIdxNomes();
     renderDashboard();
     renderPedidos();
     renderProdutos();
